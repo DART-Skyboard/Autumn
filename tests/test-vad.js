@@ -102,8 +102,8 @@ const core = require(path.join(ROOT, 'js', 'autumn-vad.js'));
   assert.strictEqual(core.decideWhileSpeaking(
     'stop, different question?', spoken, decide).action, 'barge');
   assert.strictEqual(core.decideWhileSpeaking(
-    'and also another thing', spoken, decide).action, 'suppress');
-  ok('echo: own TTS suppressed, barge intent passes, fold held');
+    'and also another thing', spoken, decide).action, 'queue');
+  ok('echo: own TTS suppressed, barge intent passes, fold queued, mic stays live');
 })();
 
 /* ---- mic error classification + sharing ladder ---- */

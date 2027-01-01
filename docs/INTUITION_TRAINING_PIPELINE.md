@@ -18,10 +18,22 @@ hosted generator.
   Ergo/HF is consulted (public connect; web also bounded decoded
   lookup) so analysis is source-aware, not isolated.
 - Replies compose from the analysed material, varied per image.
+- **Concept records (wired 2027-01-01):** every attachment analysis
+  persists a concept record (`autumn.intuition.conceptRecords.v1`,
+  capped at 100, deduped by id) in the schema below, via
+  `AutumnConnectors.buildIntuitionConceptRecord` /
+  `intuitionConceptRecords()`. `intuitionAdapterParams(record)`
+  maps it to Intuition conditioning (palette → colour steering,
+  edgeDensity/aspect → structure, concepts/OCR → prompt planning,
+  Ergo steering attached) and the hook
+  `window.AutumnIntuition.onConceptRecord(record, params)` fires
+  when Intuition is present. Generation is explicitly
+  `available: false` in the params — no faked generation.
 
 ## Pipeline to build next
 
-1. **Concept record schema** (shared web/iOS, shell64-native):
+1. **Concept record schema** (web wired; iOS/shell64-native sync
+   still to build):
    `{id, ts, kind, palette[], brightness, saturation, edgeDensity,
    aspect, ocrText, concepts[], ergoSteering{topTool, meanAngle,
    entries}, sourceRefs[]}` stored as learned chunks + journal

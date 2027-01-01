@@ -76,7 +76,9 @@ global.AutumnConnectors = {
     status: 'manifest loaded: complete=true, shards 65/65' }),
   nativeStatus: () => ({ seeded: true, learnedStates: 117,
     status: '3 seeded chunks, 56 states' }),
-  list: () => [{ id: 'ergo-shell64' }]
+  list: () => [{ id: 'ergo-shell64' }],
+  docConflicts: () => Array.from({length:10},(_,i)=>({id:'C'+(i+1),
+    title:'conflict '+(i+1), operative:'current', ruling:'pending'}))
 };
 const seen = [];
 global.AutumnRequests = { request: (cmd) => {
@@ -120,6 +122,9 @@ ok(/65\/65 shards/.test(text), 'status text ergo');
      'ergo status command');
   ok((await con.runCommand('native status', global)).includes('seeded'),
      'native status command');
+  const conf = await con.runCommand('conflicts', global);
+  ok(conf.includes('C1 [pending]') && conf.includes('C10 [pending]'),
+     'conflicts command lists C1-C10 pending');
 
   /* ⚙ ADMIN CONSOLE toggles EXISTING console; administration is
    * identity-based, always enabled — nothing to enable/disable */

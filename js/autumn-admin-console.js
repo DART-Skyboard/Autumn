@@ -142,6 +142,7 @@
     'journal status|optimize|reflect|sync|divergence',
     'native status|build|assemble',
     'ergo status · connectors',
+    'conflicts — doc conflicts C1–C10 awaiting rulings (docs/DOC_CONFLICTS_RULINGS.md)',
     'debug on|off|log — behind-the-scenes detail in chat replies (default off)',
     'drawer — open the Admin Console (DATA/ASH/MESSAGES/LIVE FEED/AGENTS)',
     'clear — clear log · close — close console · help'
@@ -234,6 +235,20 @@
             : 'debug log empty'));
         }
         return Promise.resolve(done('Usage: debug on|off|log'));
+      }
+      if (lower === 'conflicts' || lower === 'rulings' ||
+          lower === 'doc conflicts') {
+        var cc = g.AutumnConnectors || {};
+        if (cc.docConflicts) {
+          return Promise.resolve(done(cc.docConflicts().map(
+            function (c) {
+              return c.id + ' [' + c.ruling + '] ' + c.title +
+                ' — operative: ' + c.operative;
+            }).join('\n')));
+        }
+        return Promise.resolve(done(
+          'Connectors module not loaded; see ' +
+          'docs/DOC_CONFLICTS_RULINGS.md.'));
       }
       if (lower === 'ergo status' || lower === 'connectors') {
         var conn = g.AutumnConnectors || {};

@@ -227,7 +227,10 @@
     if (d && d.action === 'immediate') {
       return { action: 'barge', reason: d.reason || 'immediate' };
     }
-    return { action: 'suppress', reason: 'speaking-' +
+    // Non-echo user speech while Autumn speaks is NEVER dropped:
+    // queue it into the unified prompt queue (mic/recognition stay
+    // live through TTS; echo suppression only removes her own voice).
+    return { action: 'queue', reason: 'speaking-' +
       ((d && d.reason) || 'fold') };
   }
 

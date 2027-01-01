@@ -553,8 +553,7 @@
       return null;
     }
 
-    if (intent.kind === 'definition' || intent.kind === 'factual' ||
-        intent.kind === 'conversation') {
+    if (intent.kind === 'definition' || intent.kind === 'factual') {
       var code = codeAnswer(prompt, got);
       if (code) return code;
       if (!got.items.length) return null;
@@ -645,8 +644,25 @@
    * journal material weave in, and a theme-grounded conversational
    * reply is composed. Ergo sample text is Tool Radian notation,
    * not prose: it steers, it is never quoted. */
-  function ergoSteering(research) {
-    var tools = {}, angles = [], entries = 0, manifest = false;
+  // Relevance gate for open/personal prompts (mirrors connectors):
+  // title/entity/cast/discography recital never joins open compose.
+  var OPEN_REJECT_RE = /\bmay refer to:|\bdisambiguation\b|\b(is|was) (an?|the) ([a-z]+ )?(ep|album|single|song|film|movie|novel|book|band|musical project|television series|tv series|play|musical)\b|\b(starring|stars|cast includes|directed by|written by|produced by|released (in|on) (19|20)\d\d|track listing|discography|box office)\b/i;
+  function relevantForOpen(sentence) {
+    return !!sentence && !OPEN_REJECT_RE.test(String(sentence));
+  }
+  /* Streaming decoded-sample compose: Ergo decoded samples are
+   * yielded incrementally in bounded chunks (default 8, max 64
+   * samples total) and folded into steering chunk by chunk, so
+   * compose never materialises an unbounded decoded index and
+   * each chunk is observable (options.onChunk) as it arrives.
+   * Honesty: samples are Tool Radian notation steering compose —
+   * decoded-index lookup, not inference, never quoted in chat. */
+  function streamDecodedSamples(research, options) {
+    options = options || {};
+    var chunkSize = Math.max(1, Math.min(16, options.chunkSize || 8));
+    var maxSamples = Math.max(1, Math.min(256,
+      options.maxSamples || 64));
+    var queue = [], entries = 0, manifest = false, total = 0;
     (research || []).forEach(function (r) {
       if (!r || r.type !== 'ergo' || !r.payload) return;
       var res = r.payload.result || {};
@@ -654,17 +670,44 @@
       (res.entries || []).forEach(function (e) {
         entries++;
         (e.sample || []).forEach(function (x) {
-          var t = String(x.text || '');
-          var m = t.match(/\(([a-z]+)(?:f)?db?:?([+-]?[0-9.]+)?\)/i) ||
-                  t.match(/^([a-z]+)[: ]/i);
-          if (m) tools[m[1].toLowerCase()] =
-            (tools[m[1].toLowerCase()] || 0) + 1;
-          var a = parseFloat(x.angleDegrees != null ? x.angleDegrees
-            : (m && m[2]));
-          if (!isNaN(a)) angles.push(a);
+          total++;
+          if (queue.length < maxSamples) queue.push(x);
         });
       });
     });
+    var index = 0, chunks = 0;
+    return {
+      entries: entries, manifest: manifest,
+      totalSamples: total, bounded: total > maxSamples,
+      maxSamples: maxSamples, chunkSize: chunkSize,
+      next: function () {
+        if (index >= queue.length) return { done: true, value: [] };
+        var chunk = queue.slice(index, index + chunkSize);
+        index += chunk.length; chunks++;
+        if (typeof options.onChunk === 'function') {
+          options.onChunk(chunk, chunks - 1);
+        }
+        return { done: false, value: chunk };
+      },
+      get chunks() { return chunks; }
+    };
+  }
+  function ergoSteering(research, options) {
+    var tools = {}, angles = [];
+    var stream = streamDecodedSamples(research, options);
+    var step;
+    while (!(step = stream.next()).done) {
+      step.value.forEach(function (x) {
+        var t = String(x.text || '');
+        var m = t.match(/\(([a-z]+)(?:f)?db?:?([+-]?[0-9.]+)?\)/i) ||
+                t.match(/^([a-z]+)[: ]/i);
+        if (m) tools[m[1].toLowerCase()] =
+          (tools[m[1].toLowerCase()] || 0) + 1;
+        var a = parseFloat(x.angleDegrees != null ? x.angleDegrees
+          : (m && m[2]));
+        if (!isNaN(a)) angles.push(a);
+      });
+    }
     var topTool = null, topN = 0;
     Object.keys(tools).forEach(function (k) {
       if (tools[k] > topN) { topN = tools[k]; topTool = k; }
@@ -672,9 +715,13 @@
     var mean = angles.length
       ? angles.reduce(function (a, b) { return a + b; }, 0) /
         angles.length : 0;
-    return { entries: entries, manifest: manifest,
-      consulted: entries > 0 || manifest, topTool: topTool,
-      meanAngle: mean, samples: angles.length };
+    return { entries: stream.entries, manifest: stream.manifest,
+      consulted: stream.entries > 0 || stream.manifest,
+      topTool: topTool, meanAngle: mean, samples: angles.length,
+      streaming: { chunks: stream.chunks,
+        chunkSize: stream.chunkSize, maxSamples: stream.maxSamples,
+        totalSamples: stream.totalSamples, bounded: stream.bounded,
+        honesty: 'decoded-index steering, not inference' } };
   }
   var TOOL_MOTIFS = {
     m: 'finding the path through the maze of it',
@@ -779,6 +826,15 @@
     var lc = String(prompt || '').toLowerCase();
     var steer = ergoSteering(research);
     var theme = OPEN_THEMES[OPEN_THEMES.length - 1], bestHits = 0;
+    // Routing already decided the personal theme ("your plans
+    // tonight" is plans, not today): honour it over keyword ties.
+    if (intent && intent.theme) {
+      for (var ti = 0; ti < OPEN_THEMES.length; ti++) {
+        if (OPEN_THEMES[ti].id === intent.theme) {
+          theme = OPEN_THEMES[ti]; bestHits = Infinity; break;
+        }
+      }
+    }
     for (var i = 0; i < OPEN_THEMES.length - 1; i++) {
       var hits = (lc.match(new RegExp(OPEN_THEMES[i].re.source, 'g')) || []).length;
       if (hits > bestHits) { bestHits = hits; theme = OPEN_THEMES[i]; }
@@ -793,7 +849,7 @@
       (steer.topTool || '')));
     var parts = [pickVariant(theme.openers, seed)];
     var material = got.items.filter(function (it) {
-      return it.source !== 'native' &&
+      return it.source !== 'native' && relevantForOpen(it.text) &&
         !/native index|shell64|connector|ergo|journal/i.test(it.text) &&
         it.text.length >= 40 && it.text.length <= 240;
     })[0];
@@ -805,7 +861,8 @@
     }
     parts.push(pickVariant(theme.closers, seed + 1));
     return { text: parts.join(' '), material: got,
-      meta: { open: true, theme: theme.id, steering: steer } };
+      meta: { open: true, theme: theme.id, steering: steer,
+              streaming: steer.streaming } };
   }
 
   /* Dynamic sync of the two training trees.
@@ -961,7 +1018,8 @@
     });
   }
 
-  var api = { retrieve: retrieve, compose: compose, composeOpen: composeOpen, ergoSteering: ergoSteering,
+  var api = { retrieve: retrieve, compose: compose, composeOpen: composeOpen, ergoSteering: ergoSteering, streamDecodedSamples: streamDecodedSamples,
+    relevantForOpen: relevantForOpen,
     keywords: keywords, packFor: packFor, PACKS: PACKS,
     BOOK_TOPICS: BOOK_TOPICS, CODE_TOPICS: CODE_TOPICS,
     setLibraryIndex: setLibraryIndex,

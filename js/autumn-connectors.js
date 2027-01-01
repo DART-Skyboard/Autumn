@@ -852,6 +852,55 @@
    * native shell64 learned states and Ergo lookup material; web
    * disambiguation must never answer them. Definitions only when
    * asked what something means; factual questions research. */
+  // Personal/open prompts are conversation about Autumn/the day,
+  // never a title/entity lookup: "tell me something about today",
+  // "what are your plans tonight?", "how do you feel about…?",
+  // "what is your opinion on…?" Checked BEFORE definition/topic/
+  // factual routing below (after instruction + creative forms, so
+  // "tell me a story about today" stays creative).
+  function personalOpenTheme(lc) {
+    if (/\b(your|you)\b[^?.!]*\bplans?\b|\b(plans?|hopes?|dreams?)\b[^?.!]*\b(today|tonight|tomorrow)\b/.test(lc)) return 'plans';
+    if (/\b(how do you feel|how are you feeling|your feelings?|feel about|feeling about)\b/.test(lc)) return 'feelings';
+    if (/\b(your (opinion|thoughts?|take|view)|what do you (think|believe|prefer)|do you (like|prefer|enjoy))\b/.test(lc)) return 'opinion';
+    if (/\b(something|anything) about (today|tonight)\b|\b(today|tonight)\b[^?.!]*\b(for you|your|you)\b|\bhow (was|is) your day\b|\bwhat (did|have) you (do|done) today\b|\btell me about your day\b/.test(lc)) return 'today';
+    if (/^\s*(i had|i've had|i have had) a (long|rough|hard|good|great|strange) day\b/.test(lc)) return 'today';
+    return null;
+  }
+  // Relevance gate for open prompts: title/entity/cast/discography
+  // recital ("Today is an EP by…", "…stars X and Y", track lists)
+  // is never material for a personal/open reply, however well it
+  // matches the prompt's keywords.
+  var OPEN_REJECT_RE = /\bmay refer to:|\bdisambiguation\b|\b(is|was) (an?|the) ([a-z]+ )?(ep|album|single|song|film|movie|novel|book|band|musical project|television series|tv series|play|musical)\b|\b(starring|stars|cast includes|directed by|written by|produced by|released (in|on) (19|20)\d\d|track listing|discography|box office)\b/i;
+  function relevantForOpen(sentence) {
+    return !!sentence && !OPEN_REJECT_RE.test(String(sentence));
+  }
+  // Strip rejected sentences from research before open compose, so
+  // a title lookup cannot leak in through web/library material.
+  function filterResearchForOpen(research) {
+    return (research || []).map(function (r) {
+      if (!r || !r.payload) return r;
+      if (r.type === 'web') {
+        var keep = function (t) {
+          return String(t || '').split(/(?<=[.!?])\s+/)
+            .filter(relevantForOpen).join(' ');
+        };
+        var payload = Object.assign({}, r.payload, {
+          extract: keep(r.payload.extract),
+          abstract: keep(r.payload.abstract) });
+        return payload.extract || payload.abstract
+          ? { type: r.type, payload: payload } : null;
+      }
+      if (r.type === 'library' && Array.isArray(r.payload.snippets)) {
+        var snips = r.payload.snippets.filter(function (t) {
+          return String(t).split(/(?<=[.!?])\s+/)
+            .every(relevantForOpen);
+        });
+        return snips.length ? { type: r.type, payload:
+          Object.assign({}, r.payload, { snippets: snips }) } : null;
+      }
+      return r;
+    }).filter(Boolean);
+  }
   function classifyIntentInner(prompt) {
     var text = String(prompt || '').trim();
     var lc = text.toLowerCase();
@@ -876,6 +925,17 @@
       }
       return { kind: 'creative', form: form, topic: topic || null,
                bedtime: /bedtime|good ?night|sleep/.test(lc) };
+    }
+    // News/current-events ("give me some news about today") is
+    // research, not personal-open conversation: web/news first.
+    if (/\b(news|headlines?|current events|what'?s happening|latest)\b/.test(lc) &&
+        !/\b(story|poem|song)\b/.test(lc)) {
+      return { kind: 'factual', news: true, explicitSource: 'web' };
+    }
+    var openTheme = personalOpenTheme(lc);
+    if (openTheme) {
+      return { kind: 'conversation', open: true, personal: true,
+               theme: openTheme };
     }
     if (/\b(what does|what do)\b[^?]*\bmean\b|\bdefine\b|\bdefinition of\b|\bmeaning of\b/.test(lc)) {
       var dm = text.match(/(?:what does|what do|define|definition of|meaning of)\s+["']?([^"'?.]+?)["']?(?:\s+mean)?[.?!]*$/i);
@@ -981,7 +1041,8 @@
       case 'definition':
         plan = ['static', 'web', 'native', 'journal', 'ergo']; break;
       case 'factual':
-        plan = ['static', 'web', 'native', 'journal', 'ergo']; break;
+        plan = intent.news ? ['web', 'static', 'native', 'journal', 'ergo']
+          : ['static', 'web', 'native', 'journal', 'ergo']; break;
       case 'followup':
         plan = ['journal', 'native', 'static']; break;
       case 'instruction':
@@ -991,6 +1052,10 @@
         // first; the native shell is thin on language training and
         // learns from these interactions instead of deflecting.
         plan = ['ergo', 'static', 'journal', 'native', 'web'];
+    }
+    if (intent.open && intent.explicitSource !== 'web') {
+      // Personal/open: no web title/entity lookup at all.
+      plan = plan.filter(function (x) { return x !== 'web'; });
     }
     var pref = sourcePreference();
     if (pref && pref.lean === 'ergo' &&
@@ -1015,6 +1080,15 @@
   // the film adaptation.
   function researchQuery(prompt, intent) {
     intent = intent || classifyIntent(prompt || '');
+    if (intent.news) {
+      var topic = String(prompt || '').replace(/.*\b(?:news|headlines?)\b\s*(?:about|on|for)?\s*/i, '')
+        .replace(/[?!.]+$/g, '').trim();
+      var d = new Date();
+      var months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+      var dateStr = months[d.getMonth()] + ' ' + d.getDate() + ' ' + d.getFullYear();
+      return (!topic || /^(today|tonight)$/i.test(topic))
+        ? dateStr + ' news headlines' : topic + ' news ' + dateStr;
+    }
     if (intent.kind === 'definition' && intent.term) {
       return intent.term + ' definition';
     }
@@ -1057,6 +1131,42 @@
     })) return false;
     return true;
   }
+  var repeatCounts = {};
+  // Turn-aware variation: the same prompt asked again (or later in
+  // the conversation) must not replay the identical reply. Explicit
+  // ctx.turn/turnIndex wins; otherwise the visible chat length and
+  // a per-prompt repeat count (persisted) advance the seed.
+  function turnVariation(ctx) {
+    if (ctx && (ctx.turn != null || ctx.turnIndex != null)) {
+      return Number(ctx.turn != null ? ctx.turn : ctx.turnIndex) || 0;
+    }
+    var turn = 0;
+    try {
+      if (global && typeof global.msgs === 'function') {
+        turn = (global.msgs() || []).length;
+      }
+    } catch (e) { /* chat optional */ }
+    return turn + ((ctx && ctx._repeat) || 0) * 7919;
+  }
+  function noteRepeat(prompt) {
+    var key = String(prompt || '').toLowerCase()
+      .replace(/\s+/g, ' ').trim();
+    if (!key) return 0;
+    if (!Object.keys(repeatCounts).length) {
+      repeatCounts = readJson('autumn.repeatCounts.v1') || {};
+    }
+    var n = repeatCounts[key] || 0;
+    repeatCounts[key] = n + 1;
+    // Bound the map: keep only the most recent-ish entries.
+    var keys = Object.keys(repeatCounts);
+    if (keys.length > 60) {
+      keys.slice(0, keys.length - 60).forEach(function (k) {
+        delete repeatCounts[k];
+      });
+    }
+    writeJson('autumn.repeatCounts.v1', repeatCounts);
+    return n;
+  }
   function creativeSeed(ctx, intent) {
     // Deterministic variation from actual material: native learned
     // hits, Ergo decoded entries, journal status, allocation tools.
@@ -1091,7 +1201,10 @@
     for (var i = 0; i < str.length; i++) {
       h = ((h << 5) - h + str.charCodeAt(i)) | 0;
     }
-    return Math.abs(h);
+    // Arithmetic turn offset (not hashed) so a repeat/turn
+    // reliably advances variant selection instead of landing
+    // on the same variant by hash chance.
+    return Math.abs(h) + turnVariation(ctx);
   }
   var lastCreative = null;
   function rememberCreative(intent, text, meta) {
@@ -1571,6 +1684,7 @@
     }
     var prompt = String(ctx.prompt || (ctx.correction &&
       ctx.correction.corrected) || '').trim();
+    if (ctx._repeat == null) ctx._repeat = noteRepeat(prompt);
     var intent = ctx.intent || classifyIntent(prompt);
     var webText = web ? String(web.extract || web.abstract || '') : '';
     var disambiguation = /may refer to:|disambiguation/i.test(webText);
@@ -1595,10 +1709,25 @@
       }
       return stripLogLogic(lines.join('\n'));
     }
+    // Personal/open (and plain conversation) composes OPEN first:
+    // assimilated title/entity material must never win over it.
+    var openedFirst = null;
+    if (intent.open || intent.kind === 'conversation') {
+      try {
+        var asmOpen = global && global.AutumnAssimilate;
+        if (asmOpen && typeof asmOpen.composeOpen === 'function') {
+          openedFirst = asmOpen.composeOpen(prompt, intent,
+            filterResearchForOpen(research),
+            creativeSeed(ctx, intent));
+        }
+      } catch (eOpen) { openedFirst = null; }
+      if (openedFirst && openedFirst.text &&
+          !relevantForOpen(openedFirst.text)) openedFirst = null;
+    }
     var assimilated = null;
     try {
       var asm = global && global.AutumnAssimilate;
-      if (asm && typeof asm.compose === 'function' &&
+      if (!openedFirst && asm && typeof asm.compose === 'function' &&
           intent.kind !== 'greeting' && intent.kind !== 'followup' &&
           !(intent.kind === 'definition' && intent.term &&
             CORE_DEFINITIONS[String(intent.term).toLowerCase()])) {
@@ -1606,7 +1735,9 @@
           creativeSeed(ctx, intent));
       }
     } catch (e) { assimilated = null; }
-    if (assimilated && assimilated.text) {
+    if (openedFirst && openedFirst.text) {
+      lines.push(openedFirst.text);
+    } else if (assimilated && assimilated.text) {
       if (intent.kind === 'creative') {
         rememberCreative(intent, assimilated.text,
           assimilated.meta || null);
@@ -1634,7 +1765,8 @@
       try {
         var asm2 = global && global.AutumnAssimilate;
         if (asm2 && typeof asm2.composeOpen === 'function') {
-          opened = asm2.composeOpen(prompt, intent, research,
+          opened = asm2.composeOpen(prompt, intent,
+            filterResearchForOpen(research),
             creativeSeed(ctx, intent));
         }
       } catch (e2) { opened = null; }
@@ -1657,6 +1789,90 @@
    * compose a varied conversational reply. Honest boundary: this
    * is concept/composition analysis feeding her sources and, in
    * time, Intuition/FRAX training — not a fake vision model. */
+  /* Intuition concept records (docs/INTUITION_TRAINING_PIPELINE.md):
+   * attachment analysis persists as a concept record — palette,
+   * structure, concepts/OCR, Ergo steering — and an adapter-params
+   * hook hands it to Intuition when present
+   * (window.AutumnIntuition.onConceptRecord). Generation is NOT
+   * faked: until Intuition's generating processor is wired, the
+   * adapter params say so explicitly. */
+  var INTUITION_RECORDS_KEY = 'autumn.intuition.conceptRecords.v1';
+  function buildIntuitionConceptRecord(item, steer, sourceRefs) {
+    item = item || {};
+    var palette = (item.colors || item.palette || []).slice(0, 8);
+    var aspect = item.aspect != null ? item.aspect
+      : (item.width && item.height ? item.width / item.height : null);
+    var seedStr = JSON.stringify([item.kind, palette, item.width,
+      item.height, item.concepts, item.ocrText || item.text || '']);
+    var h = 0;
+    for (var i = 0; i < seedStr.length; i++) {
+      h = ((h << 5) - h + seedStr.charCodeAt(i)) | 0;
+    }
+    return {
+      id: 'concept-' + Math.abs(h).toString(36),
+      ts: new Date().toISOString(),
+      kind: item.kind || 'image',
+      palette: palette,
+      brightness: item.brightness != null ? item.brightness : null,
+      saturation: item.saturation != null ? item.saturation : null,
+      edgeDensity: item.edgeDensity != null ? item.edgeDensity : null,
+      aspect: aspect,
+      ocrText: item.ocrText || item.text || '',
+      concepts: (item.concepts || []).slice(0, 12),
+      ergoSteering: steer ? { topTool: steer.topTool || null,
+        meanAngle: steer.meanAngle || 0,
+        entries: steer.entries || 0 } : null,
+      sourceRefs: (sourceRefs || item.sourceRefs || []).slice(0, 12)
+    };
+  }
+  function intuitionConceptRecords() {
+    var v = readJson(INTUITION_RECORDS_KEY);
+    return Array.isArray(v) ? v : [];
+  }
+  function persistIntuitionConceptRecord(record) {
+    var records = intuitionConceptRecords()
+      .filter(function (r) { return r.id !== record.id; });
+    records.push(record);
+    if (records.length > 100) {
+      records = records.slice(records.length - 100);
+    }
+    writeJson(INTUITION_RECORDS_KEY, records);
+    return record;
+  }
+  // Conditioning params Intuition reads from a concept record:
+  // palette -> colour steering, edgeDensity/aspect -> structure,
+  // concepts/OCR -> prompt planning. No generation is claimed.
+  function intuitionAdapterParams(record) {
+    record = record || {};
+    return {
+      recordId: record.id || null,
+      conditioning: {
+        palette: record.palette || [],
+        brightness: record.brightness,
+        saturation: record.saturation,
+        structure: { edgeDensity: record.edgeDensity,
+                     aspect: record.aspect },
+        promptPlanning: { concepts: record.concepts || [],
+                          ocrText: record.ocrText || '' },
+        steering: record.ergoSteering || null
+      },
+      generation: { available: false,
+        reason: 'Intuition generating processor not wired yet; ' +
+          'concept record stored for training/conditioning only, ' +
+          'no generation faked.' }
+    };
+  }
+  function emitIntuitionConceptRecord(record) {
+    var params = intuitionAdapterParams(record);
+    try {
+      var intuition = global && global.AutumnIntuition;
+      if (intuition &&
+          typeof intuition.onConceptRecord === 'function') {
+        intuition.onConceptRecord(record, params);
+      }
+    } catch (e) { /* adapter hook never breaks the reply */ }
+    return params;
+  }
   function composeAttachmentReply(meta, prompt, research) {
     meta = meta || {};
     var items = meta.items || [meta];
@@ -1668,6 +1884,13 @@
         steer = asm.ergoSteering(research || []);
       }
     } catch (e) { steer = null; }
+    // Persist a concept record per attachment + adapter hook.
+    var conceptRecords = items.map(function (item) {
+      return persistIntuitionConceptRecord(
+        buildIntuitionConceptRecord(item, steer,
+          (research || []).map(function (r) { return r.type; })));
+    });
+    conceptRecords.forEach(emitIntuitionConceptRecord);
     var seed = 0, str = JSON.stringify(items) + '|' + (prompt || '');
     for (var i = 0; i < str.length; i++) {
       seed = ((seed << 5) - seed + str.charCodeAt(i)) | 0;
@@ -1779,6 +2002,14 @@
         lines.push('Fetched ' + ergo.bytesFetched +
           ' byte(s) by range request; the ~500GB model was not loaded whole.');
       }
+      var streamed = 0;
+      ergo.entries.forEach(function (e) {
+        streamed += Math.min((e.sample || []).length, 64);
+      });
+      lines.push('Decoded samples streamed into compose steering: ' +
+        streamed + ' sample(s) in bounded chunks of 8 (max 64) — ' +
+        'decoded-index steering only, not inference or generation. ' +
+        'This honesty note is debug-only and never appears in chat.');
     } else {
       lines.push('Ergo lookup returned no decoded entries for this ' +
         'allocation (connector may be unreachable or the shard plan ' +
@@ -2402,6 +2633,51 @@
   }
 
 
+  /* Documentation conflicts C1–C10 awaiting user rulings
+   * (docs/DOC_CONFLICTS_RULINGS.md). Operative = what code does
+   * today; nothing here silently resolves a conflict. */
+  var DOC_CONFLICTS = [
+    { id: 'C1', title: 'Maritime vs Fluid naming',
+      operative: 'Maritime (middle shell)', ruling: 'pending' },
+    { id: 'C2', title: 'Pendulum: BRPN "p" = Performance vs ' +
+        'Pendulum/context-momentum (cogency, 0.22 buckle)',
+      operative: 'Performance (FRP)', ruling: 'pending' },
+    { id: 'C3', title: 'Shell-order presentation: hierarchy ' +
+        'AERO→MAR→GEO vs contact/gate GEO→MAR→AERO',
+      operative: 'both documented; weighting AERO>MAR>GEO',
+      ruling: 'pending' },
+    { id: 'C4', title: 'Operative order: shells→FRP→sigma/emotion ' +
+        'vs Neuron Standard Path-2 Angle→Context→63→Shells→Field',
+      operative: 'shells→FRP 63→sigma/emotion→tools→math→' +
+        'physics→photosynthesis→senses', ruling: 'pending' },
+    { id: 'C5', title: 'Hammer vs Hammer/Rock (tool h)',
+      operative: 'Hammer/Rock', ruling: 'pending' },
+    { id: 'C6', title: 'Seven-level angle (reflex depth across ' +
+        '45°) vs tenth-degree mean assignment (1–6 decimals)',
+      operative: 'integer tenths, mean assignment, ≤6 decimals',
+      ruling: 'pending' },
+    { id: 'C7', title: 'Ariel NPU core count / FRP↔shell ' +
+        'mapping scope', operative: '7×3×3=63 checkpoints',
+      ruling: 'pending' },
+    { id: 'C8', title: 'Kind notation d°−/d°+/db° vs ' +
+        'd-/d+/db/db-, signed angle vs sign-in-kind magnitude',
+      operative: 'sign in kind, unsigned magnitude, db- included',
+      ruling: 'pending' },
+    { id: 'C9', title: 'Grammar example tagging (tool affinity ' +
+        'vs seed-tool states in examples)',
+      operative: 'affinity and seed tool kept distinct',
+      ruling: 'pending' },
+    { id: 'C10', title: 'Journal-only learning vs native index ' +
+        'learning from connectors/interactions',
+      operative: 'native index learns; journal is second network',
+      ruling: 'pending' }
+  ];
+  function docConflicts() {
+    return DOC_CONFLICTS.map(function (c) {
+      return Object.assign({}, c);
+    });
+  }
+
   var api = {
     ERGO_BUCKET_URL: ERGO_BUCKET_URL,
     ERGO_RESOLVE_BASE: ERGO_RESOLVE_BASE,
@@ -2432,6 +2708,12 @@
     shouldRouteChat: shouldRouteChat,
     composeErgoReply: composeErgoReply,
     composeAttachmentReply: composeAttachmentReply,
+    buildIntuitionConceptRecord: buildIntuitionConceptRecord,
+    intuitionConceptRecords: intuitionConceptRecords,
+    intuitionAdapterParams: intuitionAdapterParams,
+    docConflicts: docConflicts,
+    relevantForOpen: relevantForOpen,
+    filterResearchForOpen: filterResearchForOpen,
     sourcePreference: sourcePreference,
     applySourcePreference: applySourcePreference,
     classifyIntent: classifyIntent,
