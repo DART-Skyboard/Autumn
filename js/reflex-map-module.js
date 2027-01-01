@@ -387,8 +387,137 @@
   // Per-frame slow rotation while active, hooked from the main animate()
   // loop rather than running its own rAF (one render loop for the shared
   // scene, matching how everything else already animates here).
+
+  // ── Execution-order animation ─────────────────────────────────────
+  // The tree's default state is the static layout. During research /
+  // analysis / report, the nodes actually executing organize by the
+  // real order of operations: each simultaneous group moves to an
+  // ordered arc (by buoyancy stage), lines connect ALL working nodes
+  // in the group (complete graph, cross-tree, multi-line per node)
+  // plus a chain to the next group, lines reposition with the nodes
+  // every frame, groups highlight in proper order, then everything
+  // reflexes back to default.
+  var execState = null; // {groups, startedAt, groupMs, home:Map, lines:[]}
+  function execHome(mesh){
+    if (!mesh.userData.__home) mesh.userData.__home = mesh.position.clone();
+    return mesh.userData.__home;
+  }
+  window._reflexMapExecute = function(trace){
+    if (!ensureAttached() || !trace || !trace.length) return;
+    // Resolve node names to meshes (exact text, then contains).
+    function resolve(name){
+      var best = null;
+      RM_NODES.forEach(function(n){
+        if (n[4] === name && !best) best = n;
+      });
+      if (!best) best = findBestMatch(name);
+      return best ? mindMapGroup.userData.meshById[best[0]] : null;
+    }
+    var groups = trace.map(function(g){
+      var meshes = [];
+      (g.nodes || []).forEach(function(name){
+        var m = resolve(name);
+        if (m && meshes.indexOf(m) < 0) meshes.push(m);
+      });
+      return { stage: g.stage, simultaneous: !!g.simultaneous, meshes: meshes };
+    }).filter(function(g){ return g.meshes.length; });
+    if (!groups.length) return;
+    // Ordered arc targets per group: stage index sets the ring angle,
+    // simultaneous nodes spread along the arc at buoyancy height.
+    groups.forEach(function(g, gi){
+      var baseAngle = (gi / Math.max(1, groups.length)) * Math.PI * 2;
+      g.meshes.forEach(function(mesh, mi){
+        execHome(mesh);
+        var spread = (mi - (g.meshes.length - 1) / 2) * 0.22;
+        var r = 1.55;
+        mesh.userData.__execTarget = new THREE.Vector3(
+          Math.cos(baseAngle + spread) * r,
+          0.55 - gi * 0.14,
+          Math.sin(baseAngle + spread) * r);
+      });
+    });
+    // Lines: complete graph inside each simultaneous group + chain
+    // from every node of a group to every node of the next group.
+    if (!flowGroup) {
+      flowGroup = new THREE.Group();
+      flowGroup.name = 'mindmap_flow';
+      mindMapGroup.add(flowGroup);
+    }
+    var lines = [];
+    function addLine(a, b, color){
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(
+        [a.position.x,a.position.y,a.position.z,
+         b.position.x,b.position.y,b.position.z], 3));
+      var line = new THREE.Line(geo, new THREE.LineBasicMaterial(
+        { color: color, transparent: true, opacity: 0 }));
+      line.userData = { a: a, b: b };
+      flowGroup.add(line);
+      lines.push(line);
+    }
+    groups.forEach(function(g, gi){
+      var color = [0xffffff,0x73d9ff,0x8cffbf,0xd9ff73,0xffd959,0xff9959,0xff6688][gi % 7];
+      g.color = color;
+      for (var i = 0; i < g.meshes.length; i++)
+        for (var j = i + 1; j < g.meshes.length; j++)
+          addLine(g.meshes[i], g.meshes[j], color);
+      var next = groups[gi + 1];
+      if (next) g.meshes.forEach(function(a){
+        next.meshes.forEach(function(b){ addLine(a, b, color); });
+      });
+    });
+    execState = { groups: groups, lines: lines,
+                  startedAt: performance.now(), groupMs: 420 };
+  };
+  function updateExecution(){
+    if (!execState) return;
+    var now = performance.now();
+    var total = execState.groups.length * execState.groupMs + 1400;
+    var elapsed = now - execState.startedAt;
+    var returning = elapsed > total - 900;
+    execState.groups.forEach(function(g, gi){
+      var activeAt = gi * execState.groupMs;
+      var on = elapsed >= activeAt && !returning;
+      g.meshes.forEach(function(mesh){
+        var target = returning ? execHome(mesh)
+          : (elapsed >= activeAt ? mesh.userData.__execTarget : execHome(mesh));
+        if (target) mesh.position.lerp(target, 0.08);
+        if (on) {
+          mesh.material.color.set(g.color);
+          var pulse = 1 + Math.sin(now / 90) * 0.8;
+          mesh.scale.setScalar(2.6 * pulse);
+        } else if (returning) {
+          mesh.material.color.set(mesh.userData.baseColor);
+          mesh.scale.setScalar(1);
+        }
+      });
+    });
+    // Lines follow their nodes every frame (reposition during calc).
+    execState.lines.forEach(function(line){
+      var pos = line.geometry.attributes.position;
+      pos.setXYZ(0, line.userData.a.position.x, line.userData.a.position.y, line.userData.a.position.z);
+      pos.setXYZ(1, line.userData.b.position.x, line.userData.b.position.y, line.userData.b.position.z);
+      pos.needsUpdate = true;
+      line.material.opacity = returning
+        ? Math.max(0, line.material.opacity - 0.03)
+        : Math.min(0.9, line.material.opacity + 0.05);
+    });
+    if (elapsed > total) {
+      execState.groups.forEach(function(g){
+        g.meshes.forEach(function(mesh){
+          mesh.position.copy(execHome(mesh));
+          mesh.material.color.set(mesh.userData.baseColor);
+          mesh.scale.setScalar(1);
+        });
+      });
+      resetSequence();
+      execState = null;
+    }
+  }
+
   window._reflexMapTick = function(){
-    updatePulses(); // pulses animate even while the map isn't the active view, so a node that already caught up is ready the instant you switch to it
+    updatePulses();
+    updateExecution(); // pulses animate even while the map isn't the active view, so a node that already caught up is ready the instant you switch to it
     // TF-web-139: direct correction -- a one-time hide at toggle time was
     // losing to _pollAshNodes, which unconditionally does
     // bar.classList.add('show') on its own ~30s timer regardless of

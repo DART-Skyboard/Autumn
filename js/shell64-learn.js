@@ -729,6 +729,21 @@
                                        : String(prompt || '');
       var allocation = correction && correction.allocation
         ? correction.allocation : g.allocate(correctedPrompt);
+      // Core order of operations: buoyancy -> tools -> emotion ->
+      // 63 checks -> data kind -> natural-order ladder -> solution.
+      var ashOrder = null;
+      if (global && global.AutumnAshOrder) {
+        try {
+          ashOrder = global.AutumnAshOrder.execute(correctedPrompt, {
+            allocation: allocation,
+            mediaKinds: o.mediaKinds || [],
+            intent: o.intent || null });
+          allocation.ashOrder = ashOrder;
+          if (typeof global._reflexMapExecute === 'function') {
+            global._reflexMapExecute(ashOrder.trace);
+          }
+        } catch (e) { ashOrder = null; }
+      }
       var researchPromise;
       if (typeof o.research === 'function') {
         researchPromise = Promise.resolve()
@@ -784,6 +799,11 @@
               corrections: correction.corrections,
               unknown: correction.unknown } : null,
             sources: research.map(function (r) { return r.type; }),
+            ashOrder: ashOrder ? { buoyancy: ashOrder.buoyancy,
+              emotion: ashOrder.emotion, kind: ashOrder.kind,
+              ladder: ashOrder.ladder, checks: ashOrder.checks,
+              solution: ashOrder.solution,
+              learned: ashOrder.learned } : null,
             response: responseText || null, learned: learned,
             status: status()
           } };
