@@ -307,3 +307,37 @@ status`, `connector hf disconnect`, `connector ergo chat on|off`
 (admin). Tests: `node tests/test-ergo-connect-chat.js` (7 tests:
 public/token/OAuth connect state machine, disconnect, chat gates,
 operate+learn end-to-end with stubbed Ergo, request routes).
+
+## Voice/chat parity — microphone, research breadth, talk-back
+
+Typed and spoken prompts take the **same** path. Mic speech-to-text,
+system dictation, the live-mode bridge and resubmit all call
+`window.handleSend()` directly, so `autumn-connectors.js` wraps
+`handleSend` itself (in addition to the Enter/click intercept): when
+Ergo chat routing is on, every prompt — typed or voice transcript,
+run-ons included — routes through `Shell64Learn.operate()`:
+grammar allocate/decipher → research → grammatical compose → learn.
+Attachments (detected via the thumbnail tray), toggle off, or
+non-admin: the original `handleSend` runs untouched.
+
+**Research breadth.** `researchAll()` consults every connected
+resource in-app, in parallel, each degrading to absent offline:
+Ergo Shell64 decoded-index lookup (Hugging Face), the native
+seed+learned index (`Shell64Learn.queryNative()` — lexicon/rule/
+tool-shell states the allocation matches, read-only), and web via
+the app's own `fetchWiki`/`fetchDDG`. The reply lists native hits,
+quotes the web extract with its URL, and ends with
+“Sources used: …” naming only what actually answered.
+`operate()` likewise defaults to native + Ergo, with web opt-in
+(`{web: true}`), and reports `result.sources`.
+
+**Talk-back.** The spoken reply is the same composed text shown in
+chat. In voice mode (mic active) it speaks through the app's
+`speak()` so voice/speed/pitch settings apply; otherwise the speaker
+toggle governs via `autoReadLastResponse()`, with a
+`speechSynthesis` fallback honoring the saved `autumn_voice`
+autoRead setting.
+
+Tests: `node tests/test-voice-chat.js` (6 tests: voice transcript
+end-to-end, talk-back same-text, typed parity, TTS toggle,
+attachment/non-admin fall-through, operate sources).

@@ -549,7 +549,7 @@
     ['research', 'web', 'document', 'book', 'library'].forEach(function (t) {
       registerAdapter(t, function (p, o) {
         var text = typeof p === 'string' ? p
-          : [p.title, p.text, p.snippet, p.summary].filter(Boolean).join('\n');
+          : [p.title, p.text, p.extract, p.abstract, p.snippet, p.summary].filter(Boolean).join('\n');
         return learnText(text, Object.assign({}, o,
           { source: (o && o.source) || t }));
       });
@@ -569,6 +569,9 @@
           Object.assign({}, o, { source: (o && o.source) || t })));
         return r;
       });
+    });
+    registerAdapter('native', function () {
+      return emptyResult('native');
     });
     ['game', 'server', 'sensory', 'robotic'].forEach(function (t) {
       registerAdapter(t, function (p, o) {
@@ -593,6 +596,93 @@
       }
     }
 
+    /* ----- native index query (seed + learned, read-only) ----- */
+    function queryNative(allocation, o) {
+      o = o || {};
+      var hits = [], seen = {};
+      function add(entry, origin, why) {
+        if (!entry || seen[entry.key]) return;
+        seen[entry.key] = true;
+        hits.push({ key: entry.key, state: entry.state || null,
+          count: entry.count || 1, origin: origin, why: why,
+          value: entry.value ? clone(entry.value) : null });
+      }
+      function lookup(key, why) {
+        if (byKey[key]) add(byKey[key].entry, 'learned', why);
+        else if (seedByKey[key]) add(seedByKey[key], 'seed', why);
+      }
+      ((allocation && allocation.tokens) || []).forEach(function (tok) {
+        if (!tok || !tok.text || tok.type === 'punctuation') return;
+        var lower = String(tok.text).toLowerCase();
+        lookup('lex:' + Nat.fnv1a(lower) + ':' + (tok.pos || 'word'),
+               'word “' + lower + '”');
+        lookup('lex:' + lower + ':' + (tok.pos || 'word'),
+               'word “' + lower + '”');
+      });
+      ((allocation && allocation.sentences) || []).forEach(function (sen) {
+        if (!sen) return;
+        var tense = (allocation.grammar && allocation.grammar.tense) || null;
+        var keyText = [sen.intent, sen.type, tense, !!sen.subject,
+                       !!sen.predicate, !!sen.object].join('|');
+        lookup('rule:' + Nat.fnv1a(keyText),
+               'grammar rule ' + (sen.intent || sen.type || 'sentence'));
+      });
+      var toolShell = {};
+      ((allocation && allocation.characters) || []).forEach(function (c) {
+        var letter = TOOL_LETTER[c.tool] || 'm';
+        toolShell[letter + '|' + (c.shell || 'GEO')] = true;
+      });
+      Object.keys(toolShell).forEach(function (k) {
+        var parts = k.split('|');
+        lookup('socket:tool:' + parts[0] + ':' + parts[1],
+               'tool/shell ' + parts[0] + '/' + parts[1]);
+      });
+      var max = o.maxHits || 12;
+      return { hits: hits.slice(0, max), totalHits: hits.length,
+               learnedStates: learnedCount(),
+               seedStates: Object.keys(seedByKey).length };
+    }
+
+    function webQuery(allocation) {
+      var sen = ((allocation && allocation.sentences) || [])[0] || {};
+      var words = ((allocation && allocation.tokens) || [])
+        .filter(function (t) {
+          return t && t.text && t.type !== 'punctuation' &&
+            ['noun', 'proper-noun', 'verb'].indexOf(t.pos) !== -1;
+        }).map(function (t) { return t.text; });
+      var q = [sen.subject, sen.predicate].filter(Boolean).join(' ') ||
+        words.slice(0, 6).join(' ') ||
+        String((allocation && allocation.input) || '').slice(0, 120);
+      return q.trim();
+    }
+    function webResearch(allocation, o) {
+      o = o || {};
+      var q = o.webQuery || webQuery(allocation);
+      if (!q) return Promise.resolve(null);
+      var fetchWiki = o.fetchWiki ||
+        (global && global.fetchWiki) || null;
+      var fetchDDG = o.fetchDDG || (global && global.fetchDDG) || null;
+      var jobs = [];
+      if (fetchWiki) jobs.push(Promise.resolve()
+        .then(function () { return fetchWiki(q); })
+        .catch(function () { return null; }));
+      if (fetchDDG) jobs.push(Promise.resolve()
+        .then(function () { return fetchDDG(q); })
+        .catch(function () { return null; }));
+      if (!jobs.length) return Promise.resolve(null);
+      return Promise.all(jobs).then(function (rs) {
+        var wiki = rs[0] || null;
+        var ddg = (fetchWiki ? rs[1] : rs[0]) || null;
+        var payload = { query: q, wiki: wiki, ddg: ddg,
+          title: (wiki && wiki.title) || (ddg && ddg.heading) || q,
+          extract: (wiki && wiki.extract) || '',
+          abstract: (ddg && (ddg.abstract || ddg.answer)) || '',
+          url: (wiki && wiki.url) || (ddg && ddg.abstractUrl) || '' };
+        return (payload.extract || payload.abstract)
+          ? { type: 'web', payload: payload } : null;
+      });
+    }
+
     /* ----- operator: allocate -> research -> respond -> learn ----- */
     function operate(prompt, o) {
       o = o || {};
@@ -608,15 +698,30 @@
         researchPromise = Promise.resolve()
           .then(function () { return o.research(allocation); });
       } else {
-        var conn = opts.connectors || connectors();
-        if (conn && typeof conn.converseErgo === 'function' && o.ergo !== false) {
-          researchPromise = Promise.resolve(conn.converseErgo(allocation, o))
-            .then(function (r) {
-              return (r && r.ok) ? [{ type: 'ergo', payload: r }] : [];
-            }, function () { return []; });
-        } else {
-          researchPromise = Promise.resolve([]);
+        var jobs = [];
+        if (o.native !== false) {
+          jobs.push(Promise.resolve().then(function () {
+            var q = queryNative(allocation, o);
+            return q.totalHits
+              ? { type: 'native', payload: q } : null;
+          }).catch(function () { return null; }));
         }
+        var conn = opts.connectors || connectors();
+        if (conn && typeof conn.converseErgo === 'function' &&
+            o.ergo !== false) {
+          jobs.push(Promise.resolve(conn.converseErgo(allocation, o))
+            .then(function (r) {
+              return (r && r.ok) ? { type: 'ergo', payload: r } : null;
+            }, function () { return null; }));
+        }
+        if (o.web === true && global &&
+            (typeof global.fetchWiki === 'function' ||
+             typeof global.fetchDDG === 'function')) {
+          jobs.push(webResearch(allocation, o));
+        }
+        researchPromise = Promise.all(jobs).then(function (items) {
+          return items.filter(Boolean);
+        });
       }
       return researchPromise.then(function (research) {
         research = research || [];
@@ -634,6 +739,7 @@
           save();
           return { ok: true, action: 'shell64.operate', result: {
             allocation: allocation, research: research,
+            sources: research.map(function (r) { return r.type; }),
             response: responseText || null, learned: learned,
             status: status()
           } };
@@ -831,6 +937,8 @@
       registerAdapter: registerAdapter,
       adapters: function () { return Object.keys(adapters).sort(); },
       operate: operate,
+      queryNative: queryNative,
+      webResearch: webResearch,
       status: status,
       manifest: manifest,
       chunks: function () { return clone(allChunks()); },
@@ -982,7 +1090,8 @@
   };
   // Convenience delegates to the default learner.
   ['learnAllocation', 'learnErgo', 'learnEvent', 'learnText',
-   'learnInteraction', 'learnSource', 'operate', 'status', 'manifest',
+   'learnInteraction', 'learnSource', 'operate', 'queryNative',
+   'webResearch', 'status', 'manifest',
    'chunks', 'assembleWithSeed', 'syncToGitHub'].forEach(function (name) {
     api[name] = function () {
       var learn = learner();

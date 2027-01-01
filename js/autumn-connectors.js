@@ -737,11 +737,67 @@
         'allocation (connector may be unreachable or the shard plan ' +
         'was empty).');
     }
-    lines.push('Source: Ergo Shell64 on Hugging Face via the shell64 ' +
-      'socket; this interaction was condensed into the native index. ' +
-      'Ergo cannot generate text yet — that needs a tokenizer, forward ' +
-      'pass, and expert routing over the .s64c states.');
+    var native = null, web = null, used = [];
+    research.forEach(function (r) {
+      if (!r) return;
+      if (r.type === 'ergo' && ergo) used.push('Ergo Shell64');
+      if (r.type === 'native' && r.payload) native = r.payload;
+      if (r.type === 'web' && r.payload) web = r.payload;
+    });
+    if (native && native.hits && native.hits.length) {
+      used.push('Native Shell64 index');
+      lines.push('Native index already knows (' + native.totalHits +
+        ' state(s) matched; ' + native.learnedStates + ' learned, ' +
+        native.seedStates + ' seed):');
+      native.hits.slice(0, 8).forEach(function (h) {
+        lines.push('• ' + h.why + ' — ' + (h.state || '?') + ' [' +
+          h.origin + ', seen ' + h.count + '×]');
+      });
+    }
+    if (web && (web.extract || web.abstract)) {
+      used.push('Web');
+      var extract = String(web.extract || web.abstract || '').trim();
+      if (extract.length > 600) extract = extract.slice(0, 600) + '…';
+      lines.push('Web research — ' + (web.title || web.query) + ': ' +
+        extract + (web.url ? ' (' + web.url + ')' : ''));
+    }
+    lines.push('Sources used: ' +
+      (used.length ? used.join(', ') : 'none reachable') +
+      ' — via the shell64 socket; this interaction was condensed ' +
+      'into the native index. Ergo cannot generate text yet — that ' +
+      'needs a tokenizer, forward pass, and expert routing over the ' +
+      '.s64c states.');
     return lines.join('\n');
+  }
+  /* Research breadth: every connected resource in-app, in parallel —
+   * Ergo shell64 index (Hugging Face), native seed+learned index, and
+   * web (the app's own fetchWiki/fetchDDG). Each degrades to absent
+   * offline/guest; the reply cites what was actually used. */
+  function researchAll(allocation, bounds, options) {
+    options = options || {};
+    var jobs = [];
+    jobs.push(converseErgo(allocation, bounds).then(function (r) {
+      return (r && r.ok) ? { type: 'ergo', payload: r } : null;
+    }, function () { return null; }));
+    var learn = global && global.Shell64Learn;
+    if (options.native !== false && learn &&
+        typeof learn.queryNative === 'function') {
+      jobs.push(Promise.resolve().then(function () {
+        var q = learn.queryNative(allocation, options);
+        return q && q.totalHits ? { type: 'native', payload: q } : null;
+      }).catch(function () { return null; }));
+    }
+    if (options.web !== false && learn &&
+        typeof learn.webResearch === 'function' &&
+        (options.fetchWiki || options.fetchDDG ||
+         (global && (global.fetchWiki || global.fetchDDG)))) {
+      jobs.push(Promise.resolve()
+        .then(function () { return learn.webResearch(allocation, options); })
+        .catch(function () { return null; }));
+    }
+    return Promise.all(jobs).then(function (items) {
+      return items.filter(Boolean);
+    });
   }
   function handleChatPrompt(text, options) {
     options = options || {};
@@ -759,17 +815,18 @@
       maxStatesPerTensor: options.maxStatesPerTensor || 256,
       sampleStates: options.sampleStates || 8
     };
+    var source = options.source || 'typed';
     if (learn && typeof learn.operate === 'function') {
       return learn.operate(String(text), Object.assign({}, bounds, {
+        source: 'chat:' + source,
         research: function (allocation) {
-          return converseErgo(allocation, bounds).then(function (r) {
-            return (r && r.ok) ? [{ type: 'ergo', payload: r }] : [];
-          });
+          return researchAll(allocation, bounds, options);
         },
         respond: function (ctx) { return composeErgoReply(ctx); }
       })).then(function (r) {
-        return { ok: !!(r && r.ok), routed: true,
+        return { ok: !!(r && r.ok), routed: true, source: source,
           action: 'connector.ergo.chat',
+          sources: r && r.result ? r.result.sources : [],
           text: r && r.result ? r.result.response : null,
           result: r && r.result ? r.result : null,
           message: r && !r.ok ? r.message : undefined };
@@ -783,9 +840,10 @@
         message: 'AutumnGrammarReference is not loaded.' });
     }
     var allocation = grammar.allocate(String(text));
-    return converseErgo(allocation, bounds).then(function (r) {
-      var research = (r && r.ok) ? [{ type: 'ergo', payload: r }] : [];
-      return { ok: true, routed: true, action: 'connector.ergo.chat',
+    return researchAll(allocation, bounds, options).then(function (research) {
+      return { ok: true, routed: true, source: source,
+        action: 'connector.ergo.chat',
+        sources: research.map(function (r) { return r.type; }),
         text: composeErgoReply({ prompt: text, allocation: allocation,
           research: research }),
         result: { allocation: allocation, research: research } };
@@ -916,6 +974,10 @@
     shouldRouteChat: shouldRouteChat,
     composeErgoReply: composeErgoReply,
     handleChatPrompt: handleChatPrompt,
+    researchAll: researchAll,
+    speakReply: speakReply,
+    hasPendingAttachments: hasPendingAttachments,
+    installHandleSendWrap: installHandleSendWrap,
     inspectErgoHeader: inspectErgoHeader,
     converseErgo: converseErgo,
     ergoDecoderLoaded: function () { return !!ergoDecoder(); },
@@ -1318,7 +1380,76 @@
     scroll.scrollTop = scroll.scrollHeight;
     return true;
   }
-  function runErgoChat(input) {
+  /* Talk-back: spoken reply is the same composed text shown in chat.
+   * Voice mode (mic active) speaks via the app's speak() so voice,
+   * speed and pitch settings apply; otherwise the speaker toggle
+   * governs via autoReadLastResponse(). Fallback: speechSynthesis
+   * when the saved voice setting has autoRead on. */
+  function speakReply(text) {
+    if (!text) return 'none';
+    try {
+      var mic = typeof document !== 'undefined' &&
+        document.getElementById('mic-btn');
+      var micActive = !!(mic && mic.classList &&
+        mic.classList.contains('recording'));
+      if (micActive && global && typeof global.speak === 'function') {
+        global.speak(String(text));
+        return 'voice-mode';
+      }
+      if (global && typeof global.autoReadLastResponse === 'function') {
+        global.autoReadLastResponse();
+        return 'auto-read';
+      }
+      var saved = {};
+      try {
+        saved = JSON.parse((global.localStorage &&
+          global.localStorage.getItem('autumn_voice')) || '{}');
+      } catch (e) { saved = {}; }
+      if (saved.autoRead && global && global.speechSynthesis &&
+          typeof global.SpeechSynthesisUtterance === 'function') {
+        global.speechSynthesis.speak(
+          new global.SpeechSynthesisUtterance(String(text)));
+        return 'speech-synthesis';
+      }
+    } catch (e) { /* talk-back never breaks chat */ }
+    return 'none';
+  }
+  function hasPendingAttachments() {
+    try {
+      var pending = global && global.S && global.S.pendingImages;
+      if (pending && pending.length) return true;
+      if (typeof document !== 'undefined') {
+        var row = document.getElementById('img-thumb-row');
+        if (row && row.children && row.children.length) return true;
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  /* Voice parity: mic STT, system dictation, live-mode bridge and
+   * resubmit all call window.handleSend() directly, bypassing the
+   * Enter/click intercept. Wrap handleSend itself so every path —
+   * typed or spoken — routes through the same operate() socket when
+   * Ergo chat is on; otherwise the original runs untouched. */
+  function installHandleSendWrap() {
+    if (!global || typeof global.handleSend !== 'function') return false;
+    if (global.handleSend.__ergoChatWrap) return true;
+    var original = global.handleSend;
+    var wrapped = function () {
+      var input = typeof document !== 'undefined' &&
+        document.getElementById('chat-input');
+      if (input && !hasPendingAttachments() &&
+          shouldRouteChat(input.value)) {
+        runErgoChat(input, 'voice-or-programmatic');
+        return undefined;
+      }
+      return original.apply(this, arguments);
+    };
+    wrapped.__ergoChatWrap = true;
+    wrapped.__original = original;
+    try { global.handleSend = wrapped; } catch (e) { return false; }
+    return global.handleSend === wrapped;
+  }
+  function runErgoChat(input, source) {
     var text = input.value.trim();
     if (!text || chatBusy) return;
     chatBusy = true;
@@ -1333,14 +1464,12 @@
       scroll.appendChild(typing);
       scroll.scrollTop = scroll.scrollHeight;
     }
-    handleChatPrompt(text).then(function (r) {
+    handleChatPrompt(text, { source: source || 'typed' }).then(function (r) {
       if (typing) typing.remove();
       pushChat('autumn', (r && r.text) ||
         ('Ergo lookup failed: ' + ((r && r.message) || 'unknown error')),
         'ERGO SHELL64');
-      if (typeof global.autoReadLastResponse === 'function') {
-        try { global.autoReadLastResponse(); } catch (e) {}
-      }
+      speakReply((r && r.text) || '');
     }).catch(function (err) {
       if (typing) typing.remove();
       pushChat('autumn', 'Ergo lookup failed: ' +
@@ -1354,13 +1483,12 @@
     if (!input || input.__ergoChat) return !!input;
     input.__ergoChat = true;
     function maybeIntercept(ev) {
-      var pending = global.S && global.S.pendingImages;
-      if (pending && pending.length) return; // attachments: normal path
+      if (hasPendingAttachments()) return; // attachments: normal path
       if (!shouldRouteChat(input.value)) return; // normal Autumn chat
       ev.preventDefault();
       ev.stopPropagation();
       if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-      runErgoChat(input);
+      runErgoChat(input, 'typed');
     }
     input.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter' && !ev.shiftKey) maybeIntercept(ev);
@@ -1382,15 +1510,16 @@
     var chatTries = 0;
     var chatPoll = setInterval(function () {
       chatTries++;
-      if (installChatIntercept() || chatTries >= POLL_TRIES) {
+      var ready = installChatIntercept() && installHandleSendWrap();
+      if (ready || chatTries >= POLL_TRIES) {
         clearInterval(chatPoll);
       }
     }, POLL_MS);
     var tries = 0;
     (function poll() {
       if (global && global.AUTUMN_CONNECTORS === false) return;
-      installChatIntercept();
-      if (document.body && mount()) { installChatIntercept(); return; }
+      installChatIntercept(); installHandleSendWrap();
+      if (document.body && mount()) { installChatIntercept(); installHandleSendWrap(); return; }
       tries++;
       if (tries >= POLL_TRIES) { mountFixed(); return; }
       setTimeout(poll, POLL_MS);
