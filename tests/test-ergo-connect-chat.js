@@ -174,11 +174,16 @@ function freshConnectors(opts) {
     const r = await conn.handleChatPrompt('What is the sky?');
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.routed, true);
-    assert.ok(r.text.includes('decoded index lookup — not inference'));
-    assert.ok(r.text.includes('interrogative sentence'));
-    assert.ok(r.text.includes('model.layers.0.mlp.experts.0'));
-    assert.ok(r.text.includes('md-0.1'));
-    assert.ok(r.text.includes('cannot generate text yet'));
+    // Conversation only: no behind-the-scenes log logic in the reply.
+    assert.ok(!r.text.includes('decoded index lookup'));
+    assert.ok(!r.text.includes('Sources used'));
+    assert.ok(!r.text.includes('model.layers.0'));
+    assert.ok(!r.text.includes('cannot generate text yet'));
+    // Detail is logged for admin console / journal instead.
+    const dbg = conn.debugLog();
+    assert.ok(dbg.length && dbg[dbg.length-1].details
+      .includes('decoded index lookup — not inference'));
+    assert.strictEqual(conn.debugDetailsEnabled(), false);
     assert.strictEqual(learnCalls.length, 1, 'operate learned the interaction');
     ok('chat prompt routes allocate -> Ergo lookup -> compose -> learn');
   }

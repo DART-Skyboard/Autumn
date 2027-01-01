@@ -47,6 +47,8 @@
   var ERGO_CHAT_KEY = 'autumn.ergo.chat.v1';
   var CORRECTION_NOTES_KEY = 'autumn.correction.notes.v1';
   var ERGO_META_KEY = 'autumn.ergo.connection.v1';
+  var DEBUG_DETAILS_KEY = 'autumn.debug.details.v1';
+  var DEBUG_LOG_KEY = 'autumn.debug.log.v1';
   var HF_WHOAMI_URL = 'https://huggingface.co/api/whoami-v2';
   var HF_AUTHORIZE_URL = 'https://huggingface.co/oauth/authorize';
   var HF_TOKEN_URL = 'https://huggingface.co/oauth/token';
@@ -790,8 +792,83 @@
     });
     return out;
   }
-  // Pure composer: grammatical reply from allocation + Ergo lookup.
+  // Behind-the-scenes detail (sources, states, allocation, lookup
+  // labels) belongs in the admin console / journal, NOT in chat or
+  // voice replies. It is logged here and only shown in a reply when
+  // the debug toggle is explicitly turned on (default off).
+  function debugDetailsEnabled() {
+    var v = readJson(DEBUG_DETAILS_KEY);
+    return !!(v && v.enabled === true);
+  }
+  function setDebugDetailsEnabled(enabled) {
+    writeJson(DEBUG_DETAILS_KEY, { enabled: !!enabled });
+    return debugDetailsEnabled();
+  }
+  var debugLogMemory = [];
+  function logDebugDetails(details, ctx) {
+    var entry = { ts: new Date().toISOString(),
+      prompt: ctx && ctx.prompt ? String(ctx.prompt).slice(0, 200) : '',
+      details: details };
+    var log = readJson(DEBUG_LOG_KEY);
+    if (!Array.isArray(log)) log = debugLogMemory;
+    log.push(entry);
+    if (log.length > 50) log = log.slice(log.length - 50);
+    debugLogMemory = log;
+    writeJson(DEBUG_LOG_KEY, log);
+    try {
+      var j = global && global.AutumnJournal;
+      if (j && typeof j.observe === 'function') {
+        j.observe(details, { topic: 'debug', source: 'chat-debug' });
+      }
+    } catch (e) { /* journal optional */ }
+    return entry;
+  }
+  function debugLog() {
+    var log = readJson(DEBUG_LOG_KEY);
+    return Array.isArray(log) && log.length ? log : debugLogMemory;
+  }
+  // Conversational reply only: grammatical conversation, no log logic.
   function composeErgoReply(ctx) {
+    ctx = ctx || {};
+    var details = composeDebugDetails(ctx);
+    logDebugDetails(details, ctx);
+    var research = ctx.research || [];
+    var web = null;
+    research.forEach(function (r) {
+      if (r && r.type === 'web' && r.payload) web = r.payload;
+    });
+    var lines = [];
+    if (ctx.correction && ctx.correction.changed &&
+        ctx.correctionNotes !== false && correctionNotesEnabled()) {
+      lines.push('I read that as: \u201c' + ctx.correction.corrected +
+        '\u201d');
+    }
+    var prompt = String(ctx.prompt || (ctx.correction &&
+      ctx.correction.corrected) || '').trim();
+    if (/^(hi|hello|hey|good (morning|afternoon|evening))\b/i
+        .test(prompt)) {
+      lines.push('Hello. I am here \u2014 shall we work the maze?');
+    } else if (web && (web.extract || web.abstract)) {
+      var extract = String(web.extract || web.abstract || '').trim();
+      if (extract.length > 600) extract = extract.slice(0, 600) + '\u2026';
+      lines.push(extract);
+    } else if (/\?\s*$/.test(prompt) ||
+        /^(what|why|how|when|where|who|can|could|do|does|is|are)\b/i
+          .test(prompt)) {
+      lines.push('I do not have a settled answer for that yet. ' +
+        'Tell me a little more, and we will work it through together.');
+    } else if (prompt) {
+      lines.push('I hear you. Tell me more, or ask me something ' +
+        'and we will work it through together.');
+    } else {
+      lines.push('I am here. What would you like to talk about?');
+    }
+    if (ctx.debug === true || debugDetailsEnabled()) {
+      lines.push('', details);
+    }
+    return lines.join('\n');
+  }
+  function composeDebugDetails(ctx) {
     ctx = ctx || {};
     var allocation = ctx.allocation || {};
     var research = ctx.research || [];
@@ -1415,6 +1492,10 @@
     setErgoChatEnabled: setErgoChatEnabled,
     shouldRouteChat: shouldRouteChat,
     composeErgoReply: composeErgoReply,
+    composeDebugDetails: composeDebugDetails,
+    debugDetailsEnabled: debugDetailsEnabled,
+    setDebugDetailsEnabled: setDebugDetailsEnabled,
+    debugLog: debugLog,
     handleChatPrompt: handleChatPrompt,
     researchAll: researchAll,
     speakReply: speakReply,

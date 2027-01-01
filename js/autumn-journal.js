@@ -561,7 +561,7 @@
           '. What would you like me to do with it: solve it, ' +
           'expand it, or assign values?';
       } else {
-        reply += 'I have it in my journal and index now. What do ' +
+        reply += 'What do ' +
           'you want me to do with it — solve, simplify, or assign ' +
           'values to the variables?';
       }
@@ -570,7 +570,7 @@
     if (o.attachment) {
       return { kind: 'attachment',
         reply: 'Got your ' + (o.attachment.kind || 'attachment') +
-          ' — it is in my journal and condensed into the index. ' +
+          ' — thank you. ' +
           'What would you like me to do with it?' };
     }
     if (!raw) {

@@ -142,6 +142,7 @@
     'journal status|optimize|reflect|sync|divergence',
     'native status|build|assemble',
     'ergo status · connectors',
+    'debug on|off|log — behind-the-scenes detail in chat replies (default off)',
     'drawer — open the Admin Console (DATA/ASH/MESSAGES/LIVE FEED/AGENTS)',
     'clear — clear log · close — close console · help'
   ].join('\n');
@@ -215,6 +216,24 @@
         }
         return Promise.resolve(done(
           'Usage: journal status|optimize|reflect|sync|divergence'));
+      }
+      if (lower.indexOf('debug') === 0) {
+        var dc = g.AutumnConnectors || {};
+        var dsub = lower.slice('debug'.length).trim() || 'log';
+        if ((dsub === 'on' || dsub === 'off') &&
+            dc.setDebugDetailsEnabled) {
+          return Promise.resolve(done('debug details in chat: ' +
+            (dc.setDebugDetailsEnabled(dsub === 'on') ? 'on' : 'off')));
+        }
+        if (dsub === 'log' && dc.debugLog) {
+          var entries = dc.debugLog();
+          return Promise.resolve(done(entries.length
+            ? entries.map(function (e) {
+                return e.ts + ' ' + e.prompt + '\n' + e.details;
+              }).join('\n---\n')
+            : 'debug log empty'));
+        }
+        return Promise.resolve(done('Usage: debug on|off|log'));
       }
       if (lower === 'ergo status' || lower === 'connectors') {
         var conn = g.AutumnConnectors || {};

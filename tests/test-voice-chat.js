@@ -90,11 +90,10 @@ const tick = () => new Promise(r => setTimeout(r, 30));
   assert.strictEqual(originalSends, 0, 'voice path must not bypass socket');
   const reply = messages.filter(m => m.role === 'autumn').pop();
   assert(reply, 'reply pushed to chat');
-  assert(reply.text.includes('Sources used:'), reply.text);
-  assert(reply.text.includes('Ergo Shell64'), reply.text);
-  assert(reply.text.includes('Native Shell64 index'), reply.text);
-  assert(reply.text.includes('Web research'), reply.text);
+  assert(!reply.text.includes('Sources used:'), reply.text);
+  assert(!reply.text.includes('decoded index'), reply.text);
   assert(reply.text.includes('Photosynthesis is how plants'), reply.text);
+  assert(conn.debugLog().length > 0, 'detail logged, not spoken');
   assert(global.Shell64Learn.status().learnedStates >= learnedBefore);
   ok('voice transcript routes allocate->research(Ergo+native+web)->reply->learn');
 
@@ -108,8 +107,8 @@ const tick = () => new Promise(r => setTimeout(r, 30));
     'What is photosynthesis?', { source: 'typed' });
   assert.strictEqual(r.ok, true);
   assert.deepStrictEqual(r.sources.sort(), ['ergo', 'native', 'web']);
-  assert(r.text.includes('Sources used:'));
-  ok('typed prompt parity (ergo+native+web, labelled)');
+  assert(!r.text.includes('Sources used:'));
+  ok('typed prompt parity (ergo+native+web, conversation only)');
 
   // 4. TTS toggle fallback: speaker autoRead setting, no app speak path.
   micBtn.classList.contains = () => false;
