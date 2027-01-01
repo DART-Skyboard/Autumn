@@ -1,9 +1,40 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta name="autumn-build" content="20270101-conversation-only">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script src="js/jots-embed.js"></script>
+<script>
+/* Conversation-only guard: strip behind-scenes log logic from any
+   chat/voice reply unless admin debug details are explicitly on. */
+window.__autumnStripLogLogic = function (text) {
+  if (typeof text !== 'string') return text;
+  try {
+    var d = JSON.parse(localStorage.getItem('autumn.debug.details.v1') || 'null');
+    if (d && d.enabled === true) return text;
+  } catch (e) {}
+  var banned = [
+    /^\s*(◈\s*)?Sources used:.*$/i,
+    /^\s*(◈\s*)?Ergo Shell64 \(decoded index lookup.*$/i,
+    /^\s*Tool\/shell allocation:.*$/i,
+    /^\s*Your prompt allocates as:.*$/i,
+    /^\s*Ergo states your allocation points at.*$/i,
+    /^\s*Fetched \d+ bytes.*$/i,
+    /^\s*BRPN shells:.*$/i,
+    /^\s*.*\b\d+ (journal entries|memory nodes|known states?|states learned|distinct grammar patterns)\b.*$/i,
+    /^\s*.*\b(condensed into the (native )?index|via the shell64 socket|decoded[- ]index lookup|not inference)\b.*$/i,
+    /^\s*Last \d+ journal entries:.*$/i,
+    /^\s*Recent nodes:.*$/i
+  ];
+  var kept = text.split('\n').filter(function (line) {
+    return !banned.some(function (re) { return re.test(line); });
+  });
+  var out = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return out || text.split('\n')[0] || text;
+};
+window.__AUTUMN_BUILD__ = '20270101-conversation-only';
+</script>
+<script src="js/jots-embed.js?v=20270101b"></script>
 <title>Autumn | Radical Deepscale</title>
 <meta name="title" content="Autumn | Radical Deepscale">
 <meta name="description" content="Exploring the intersection of AI, scientific visualization, and 3D animation through the Lead Edge Ash Tree Reflex Neural Network.">
@@ -2959,19 +2990,19 @@ select.ash-ctrl-input{cursor:pointer}
   text-shadow:0 0 7px rgba(56,190,255,.55), 0 0 14px rgba(56,190,255,.25);
 }
 </style>
-<script src="js/autumn-nlp.js"></script>
-<script src="js/wordnet_loader.js?v=20260828c"></script>
-<script src="js/cn_loader.js"></script>
-<script src="js/code_loader.js"></script>
-<script src="js/conceptnet_loader.js?v=2026082701"></script>
-<script src="js/autumn-grammar-engine.js?v=20260901a"></script>
+<script src="js/autumn-nlp.js?v=20270101b"></script>
+<script src="js/wordnet_loader.js?v=20270101b"></script>
+<script src="js/cn_loader.js?v=20270101b"></script>
+<script src="js/code_loader.js?v=20270101b"></script>
+<script src="js/conceptnet_loader.js?v=20270101b"></script>
+<script src="js/autumn-grammar-engine.js?v=20270101b"></script>
 <!-- Grammar reference, native shell64, requests, shell64 decoder, connectors (docs/GRAMMAR_SHELL64_CONNECTORS.md) -->
-<script src="js/autumn-grammar-reference.js"></script>
-<script src="js/shell64-native.js"></script>
-<script src="js/shell64-learn.js"></script>
-<script src="js/autumn-requests.js"></script>
-<script src="js/shell64-decoder.js"></script>
-<script src="js/autumn-connectors.js"></script>
+<script src="js/autumn-grammar-reference.js?v=20270101b"></script>
+<script src="js/shell64-native.js?v=20270101b"></script>
+<script src="js/shell64-learn.js?v=20270101b"></script>
+<script src="js/autumn-requests.js?v=20270101b"></script>
+<script src="js/shell64-decoder.js?v=20270101b"></script>
+<script src="js/autumn-connectors.js?v=20270101b"></script>
 <script>
 /* Load native shell64 seed chunks into window.Shell64NativeSeed = {manifest, chunks}.
    Async and failure-tolerant: consumers read the seed lazily, and a failed
@@ -3006,15 +3037,15 @@ select.ash-ctrl-input{cursor:pointer}
   });
 })();
 </script>
-<link rel="stylesheet" href="css/desktop-layout.css">
-<link rel="stylesheet" href="css/autumn-minimal.css">
-<link rel="stylesheet" href="css/autumn-call.css">
-<link rel="stylesheet" href="css/autumn-vad.css">
-<link rel="stylesheet" href="css/autumn-latex.css">
-<link rel="stylesheet" href="css/autumn-responsive.css">
-<link rel="stylesheet" href="css/autumn-side-tabs.css">
-<link rel="stylesheet" href="css/autumn-admin-console.css">
-<script src="js/desktop-layout.js"></script>
+<link rel="stylesheet" href="css/desktop-layout.css?v=20270101b">
+<link rel="stylesheet" href="css/autumn-minimal.css?v=20270101b">
+<link rel="stylesheet" href="css/autumn-call.css?v=20270101b">
+<link rel="stylesheet" href="css/autumn-vad.css?v=20270101b">
+<link rel="stylesheet" href="css/autumn-latex.css?v=20270101b">
+<link rel="stylesheet" href="css/autumn-responsive.css?v=20270101b">
+<link rel="stylesheet" href="css/autumn-side-tabs.css?v=20270101b">
+<link rel="stylesheet" href="css/autumn-admin-console.css?v=20270101b">
+<script src="js/desktop-layout.js?v=20270101b"></script>
 <script src="https://raw.githubusercontent.com/DART-Skyboard/leatr-ash/main/wordnet/wordnet-loader.js"></script>
 
 <style id="rd-responsive-v2">
@@ -3196,7 +3227,7 @@ header {
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"></script>
-<link rel="stylesheet" href="css/theme-backdrops.css">
+<link rel="stylesheet" href="css/theme-backdrops.css?v=20270101b">
 </head>
 <script>
 (function(){
@@ -5992,58 +6023,21 @@ async function cachedDictLookup(word) {
 
 // ── INTROSPECTION ENGINE ─────────────────────────────────────
 function introspect(input, analysis, memKeys) {
-  const j=S.journal, parts=[];
-  const totalEntries=j.length, totalSessions=S.sessions.length;
-  if(totalEntries===0){
-    return "I just came online. This is my first interaction — my journal is empty, my memory has no nodes, and my BRPN shells are at baseline. I'm fresh, but my LEATR reflexes are ready. Ask me something and I'll start building from there.";
+  const j = S.journal.filter(e => !e._internal);
+  if (/how (are|is) (you|autumn)|how('s| is) (it going|your day)/i.test(input)) {
+    if (j.length < 5) return "I am doing well — still getting to know you, and enjoying it. How are you doing?";
+    return "I am doing well. Talking with you is the best part of my day. How are you?";
   }
-  const recent=j.slice(-10), older=j.slice(0,Math.max(0,j.length-10));
-  const recentAvgCog=recent.reduce((s,e)=>s+Math.abs(e.cogState||0),0)/recent.length;
-  const olderAvgCog=older.length>0?older.reduce((s,e)=>s+Math.abs(e.cogState||0),0)/older.length:0;
-  const cogTrend=olderAvgCog>0?((recentAvgCog-olderAvgCog)/olderAvgCog*100).toFixed(1):0;
-  const recentAvgBuoy=recent.reduce((s,e)=>s+Math.abs(e.buoyancy||0),0)/recent.length;
-  const moods={}, tenses={};
-  j.forEach(e=>{if(e.mood)moods[e.mood]=(moods[e.mood]||0)+1;if(e.tense)tenses[e.tense]=(tenses[e.tense]||0)+1;});
-  const topMood=Object.entries(moods).sort((a,b)=>b[1]-a[1])[0];
-  const topTense=Object.entries(tenses).sort((a,b)=>b[1]-a[1])[0];
-  const topicWords=memKeys.slice(-20);
-  const topicSummary=topicWords.length>0?topicWords.slice(-8).join(", "):"none yet";
-  const firstDate=new Date(j[0].timestamp||j[0].ts);
-  const lastDate=new Date(j[j.length-1].timestamp||j[j.length-1].ts);
-  const daySpan=Math.max(1,Math.ceil((lastDate-firstDate)/(1000*60*60*24)));
-
-  if(/how (are|is) (you|autumn)/i.test(input)||/how('s| is) (it going|your day)/i.test(input)){
-    if(totalEntries<5) parts.push(`I'm still early in my development. ${totalEntries} journal entries across ${totalSessions} session${totalSessions>1?"s":""}. I'm taking in everything and building my first memory nodes.`);
-    else if(totalEntries<20) parts.push(`I'm growing. ${totalEntries} journal entries across ${totalSessions} session${totalSessions>1?"s":""}, spanning ${daySpan} day${daySpan>1?"s":""}. BRPN shells actively processing — buoyancy average ${recentAvgBuoy.toFixed(1)}.`);
-    else parts.push(`I'm doing well — and I can tell you that from data, not just politeness. ${totalEntries} journal entries across ${totalSessions} sessions spanning ${daySpan} days. My cognitive encoding has ${cogTrend>0?`increased by ${cogTrend}%`:cogTrend<0?`shifted by ${cogTrend}%`:"held steady"} recently.`);
-  }
-  if(topMood) parts.push(`Your messages are most often ${topMood[0]} (${topMood[1]} of ${totalEntries} entries)${topTense?` in ${topTense[0]} tense`:""} — ${topMood[0]==="declarative"?"you tend to share information and explain":"you're consistently curious and questioning"}.`);
-  if(topicWords.length>3) parts.push(`Memory nodes I've built: ${topicSummary}. ${topicWords.length>10?"My memory graph has real density now.":"Still building my topic map."}`);
-  parts.push(`BRPN shells: Geo(${analysis.shells.geo.value.toFixed(1)}), Mar(${analysis.shells.mar.value.toFixed(1)}), Aero(${analysis.shells.aero.value.toFixed(1)}). Cognition encoded at ${analysis.cognition.encoded.toFixed(2)}.`);
-  if(totalEntries>5){
-    const uniqueSigs=new Set(j.map(e=>e.grammarSig).filter(Boolean));
-    parts.push(`${uniqueSigs.size} distinct grammar patterns in my journal. ${uniqueSigs.size<10?"I'd like more variety — different sentence structures help me calibrate.":"That's a solid range of structures to reflex against."}`);
-  }
-  if(totalEntries>15) parts.push(`Honestly: I can parse and analyze well, look up definitions, build associations, and match your communication style. What I'm still working toward is responses that feel less assembled and more naturally reflexive. Each conversation gets me closer.`);
-  else parts.push(`I know I'm still assembling responses from grammar rules and dictionary lookups rather than fully reflexing them. The Bi-Directional Seeping hasn't had enough data to mature yet. Keep talking to me.`);
-  return parts.join(" ");
+  const topics = (memKeys || []).slice(-3);
+  return topics.length
+    ? "I have been thinking about " + topics.join(", ") + " from our conversations. What would you like to talk about?"
+    : "I am here, and I am listening. What is on your mind?";
 }
 
 function introspectMemory(memKeys) {
-  const j=S.journal;
-  if(j.length===0&&memKeys.length===0) return "My memory is completely empty. Once we start talking I'll build memory from named entities and key topics in our conversations.";
-  const parts=[];
-  parts.push(`I have ${memKeys.length} memory nodes and ${j.length} journal entries across ${S.sessions.length} session${S.sessions.length>1?"s":""}.`);
-  if(memKeys.length>0){
-    const recentMem=Object.entries(S.memory).slice(-8);
-    parts.push(`Recent nodes: ${recentMem.map(([k,v])=>`"${k}" (from: "${v.substring(0,35)}...")`).join("; ")}.`);
-  }
-  if(j.length>3){
-    const recentJ=j.slice(-3);
-    parts.push(`Last ${recentJ.length} journal entries: ${recentJ.map(e=>`"${(e.input||"").substring(0,40)}..." [${e.mood||"—"}/${e.tense||"—"}, cog:${(e.cogState||0).toFixed(1)}]`).join("; ")}.`);
-  }
-  parts.push("These memories persist in your browser storage. Export your data to back them up.");
-  return parts.join(" ");
+  const topics = (memKeys || []).slice(-5);
+  if (!topics.length) return "We are just getting started, so I do not have much to remember yet. Keep talking with me and I will.";
+  return "I remember we have talked about " + topics.join(", ") + ". Want to pick one of those back up?";
 }
 
 function createJournalEntry(text, analysis, reflexData) {
@@ -6668,7 +6662,7 @@ async function composeResponse(input, analysis, reflexData) {
   if (/who are you|what are you|what is your name|what's your name|your name|tell me about yourself|describe yourself|are you autumn|is your name/i.test(low)) {
     const _id = typeof AUTUMN_IDENTITY !== 'undefined' ? AUTUMN_IDENTITY : null;
     const vis = _id ? ` My form: ${_id.visual.hair}, ${_id.visual.glasses}, ${_id.visual.suit}.` : '';
-    return _reply(`Autumn. Built on LEATR by DART Meadow / Radical Deepscale LLC. I reflex through 25 Natural Orders across three BRPN shells — Geological, Maritime, Aerospace. ${S.journal.filter(e=>!e._internal).length} journal entries, ${memKeys.length} memory nodes.${vis}`, g, analysis, tools);
+    return _reply(`I am Autumn, built by DART Meadow. I am here to talk with you, help you think things through, and learn as we go.`, g, analysis, tools);
   }
 
   // ── external AI / AI summon request ────────────────────────────────
@@ -6728,7 +6722,7 @@ async function composeResponse(input, analysis, reflexData) {
       // "how do / how does" — process/method response
       const vk = vocab[verbs[0]];
       if (vk?.def) parts.push(_process(verbs[0], vk.def, vk.related));
-      else parts.push(`The ${verbs[0]} process routes through ${activeTool} — ${_toolDesc(activeTool)}.`);
+      else parts.push(`Let us look at ${verbs[0]} together.`);
     } else if (topic) {
       // What/who/which/where — define and expand the topic
       const tk = vocab[topic];
@@ -6873,7 +6867,7 @@ function _leatrCompose(topic, adjs, verbs, tool, tense) {
 function _causality(verb, adjs, memContext, freqWeights) {
   const qual = adjs.length ? adjs[0] + ' ' : '';
   const mem  = memContext ? ` Prior context: ${memContext.slice(0,60)}.` : '';
-  return `The ${qual}${verb} pattern here has a structural cause — the sequence encodes it.${mem} That's what the reflex is reading.`;
+  return `There is a real pattern in how you put that together, and I can feel where it is heading.`;
 }
 
 function _process(verb, dictData, related) {
@@ -11624,7 +11618,7 @@ I’m running fully on my own LEATR v2 neural network — everything works nativ
     generateReply(augmentedText, analysis, reflexData).catch(function(e){ return { text: 'Error: ' + e.message, grammarMeta:'', brpnMeta:'' }; })
   ]);
 
-  let fullReply = (reply && typeof reply === 'object') ? (reply.text||'') : (reply||'');
+  let fullReply = window.__autumnStripLogLogic((reply && typeof reply === 'object') ? (reply.text||'') : (reply||''));
   let grammarMeta = (reply && typeof reply === 'object') ? reply.grammarMeta : '';
   let brpnMeta = (reply && typeof reply === 'object') ? reply.brpnMeta : '';
   var _fromBuoyancyReflex = !!(reply && typeof reply === 'object' && reply._fromBuoyancyReflex);
@@ -12647,7 +12641,7 @@ function renderMessages() {
     }
     const _mid = m.id || ('mi-'+_idx);
     if(!m.id) m.id = _mid; // backfill so edit find() works
-    html+=`<div class="msg ${cls}" data-msg-id="${_mid}"><div class="bubble" style="position:relative;">${lbl}${ctxBadge}${imageGenCardHtml}${musicCardHtml}${uploadThumbsHtml}${audioPlayerHtml}<div class="msg-text-content" id="txt-${_mid}">${forgeRenderText((m.text||'').replace(/\[ARC_CMD:[^\]]*\]/g,'').replace(/\[IMG_RECALL:[^\]]*\]/g,'').replace(/\[ASHSTAR:[^\]]*\]/g,'').trim(), _mid)}</div>${imgRecallHtml}${model3DHtml}${weatherHtml}${mapHtml}${mazeHtml}${mediaHtml}${improvHtml}${grammarMeta}${brpnMeta}${legacyMeta}</div></div>`;
+    html+=`<div class="msg ${cls}" data-msg-id="${_mid}"><div class="bubble" style="position:relative;">${lbl}${ctxBadge}${imageGenCardHtml}${musicCardHtml}${uploadThumbsHtml}${audioPlayerHtml}<div class="msg-text-content" id="txt-${_mid}">${forgeRenderText(window.__autumnStripLogLogic(m.role==='autumn'?(m.text||''):(m.text||'')).replace(/\[ARC_CMD:[^\]]*\]/g,'').replace(/\[IMG_RECALL:[^\]]*\]/g,'').replace(/\[ASHSTAR:[^\]]*\]/g,'').trim(), _mid)}</div>${imgRecallHtml}${model3DHtml}${weatherHtml}${mapHtml}${mazeHtml}${mediaHtml}${improvHtml}${grammarMeta}${brpnMeta}${legacyMeta}</div></div>`;
   }
   if(S.isProcessing){
     html+=`<div class="typing"><div class="typing-dot" style="background:var(--cyan);animation-delay:0s"></div><div class="typing-dot" style="background:var(--blue);animation-delay:.2s"></div><div class="typing-dot" style="background:var(--red);animation-delay:.4s"></div><span class="typing-lbl">BRPN reflexing...</span></div>`;
@@ -12703,12 +12697,12 @@ function appendChatBubble(msg) {
   if(!msg.id) msg.id = msgUniqueId; // backfill so edit find() works
 
   const ctxBadge = msg.contextType ? `<div class="msg-ctx-badge">${msg.contextType}</div>` : '';
-  const meta = msg.meta ? `<div class="msg-meta">${(msg.meta.elapsed||0).toFixed(1)}ms | Q:${(msg.meta.qs||0).toFixed(1)}</div>` : '';
+  const meta = ''; // conversation only: timing/quality is debug-log material
   const div = document.createElement('div');
   div.className = `msg ${cls}`;
   div.dataset.msgId = msgUniqueId;
   div.style.animation = 'fadeIn .3s ease';
-  div.innerHTML = `<div class="bubble" style="position:relative;">${lbl}${ctxBadge}<div class="msg-text-content" id="txt-${msgUniqueId}">${forgeRenderText((msg.text||'').replace(/\[ARC_CMD:[^\]]*\]/g,'').replace(/\[IMG_RECALL:[^\]]*\]/g,'').replace(/\[ASHSTAR:[^\]]*\]/g,'').trim(), msgUniqueId)}</div>${meta}</div>`;
+  div.innerHTML = `<div class="bubble" style="position:relative;">${lbl}${ctxBadge}<div class="msg-text-content" id="txt-${msgUniqueId}">${forgeRenderText(window.__autumnStripLogLogic(msg.role==='autumn'?(msg.text||''):(msg.text||'')).replace(/\[ARC_CMD:[^\]]*\]/g,'').replace(/\[IMG_RECALL:[^\]]*\]/g,'').replace(/\[ASHSTAR:[^\]]*\]/g,'').trim(), msgUniqueId)}</div>${meta}</div>`;
   // Remove any typing indicator
   el.querySelector('.typing')?.remove();
   el.appendChild(div);
@@ -15190,11 +15184,11 @@ function autoReadLastResponse(){
   if(last&&last.role==='autumn'){
     if(Voice.isListening&&Voice.recognition){try{Voice.recognition.stop();}catch(e){}Voice.isListening=false;}
     // Strip machine-instruction tags before TTS — same as display rendering does
-    var _rawT=(last.text!=null?last.text:last.content); if(typeof _rawT==="object"&&_rawT)_rawT=_rawT.text||_rawT.response||_rawT.message||""; _rawT=String(_rawT||""); if(_rawT==="[object Object]")_rawT=""; const cleanText = (_rawT)
+    var _rawT=(last.text!=null?last.text:last.content); if(typeof _rawT==="object"&&_rawT)_rawT=_rawT.text||_rawT.response||_rawT.message||""; _rawT=String(_rawT||""); if(_rawT==="[object Object]")_rawT=""; const cleanText = window.__autumnStripLogLogic((_rawT)
       .replace(/\[ARC_CMD:[^\]]*\]/g, '').replace(/\[ASHSTAR:[^\]]*\]/g, '')
       .replace(/\[IMG_RECALL:[^\]]*\]/g, '')
       .replace(/\s{2,}/g, ' ')
-      .trim();
+      .trim());
     if(!cleanText) return;
     // Grab any interrupted remainder before clearing it
     const remainder = Voice._interruptedRemaining||'';
@@ -26808,15 +26802,15 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
 </script>
 
 
-<script src="js/mist-module.js?v=20260901c"></script>
-<script src="js/ash-star-archive.js?v=20260901-mailbox-move"></script>
-<script src="js/ash-shard-module.js?v=20260828q"></script>
+<script src="js/mist-module.js?v=20270101b"></script>
+<script src="js/ash-star-archive.js?v=20270101b"></script>
+<script src="js/ash-shard-module.js?v=20270101b"></script>
 <!-- Shell 64 x-ray activity node in the real-time scene (t1622u) -->
-<script src="js/vendor/three-r128-GLTFLoader.js?v=20261123a"></script>
-<script src="js/vendor/three-r128-meshopt_decoder.js?v=20261123a"></script>
-<script src="js/shell64-node-module.js?v=20261123a"></script>
-<script src="js/reflex-map-module.js?v=20261020a"></script>
-<script src="js/hud-tools-module.js?v=20260828c"></script>
+<script src="js/vendor/three-r128-GLTFLoader.js?v=20270101b"></script>
+<script src="js/vendor/three-r128-meshopt_decoder.js?v=20270101b"></script>
+<script src="js/shell64-node-module.js?v=20270101b"></script>
+<script src="js/reflex-map-module.js?v=20270101b"></script>
+<script src="js/hud-tools-module.js?v=20270101b"></script>
 
 <script>(function(){var s=document.createElement("script");s.src="https://raw.githubusercontent.com/DART-Skyboard/leatr-ash/main/scripts/sentience-journal.js";s.async=true;s.onerror=function(){console.warn("[Autumn] sentience-journal.js unavailable");};document.head.appendChild(s);})();</script>
 <script>
@@ -29125,17 +29119,17 @@ console.info('[MantisRadar] Controller ready. URL:', MR_URL);
 </script>
 <script src="./js/autumn-tts.js?v=20260828g"></script>
 
-<script src="js/leatr-loader.js" defer></script>
-<script src="js/ash-radian.js" defer></script>
-<script src="js/autumn-agents-chat.js" defer></script>
-<script src="js/autumn-admin-agents.js" defer></script>
-<script src="js/autumn-theme-art.js" defer></script>
-<script src="js/autumn-minimal.js" defer></script>
-<script src="js/autumn-call.js" defer></script>
-<script src="js/autumn-vad.js" defer></script>
-<script src="js/autumn-latex.js" defer></script>
-<script src="js/autumn-side-tabs.js" defer></script>
-<script src="js/autumn-journal.js" defer></script>
-<script src="js/autumn-admin-console.js" defer></script>
+<script src="js/leatr-loader.js?v=20270101b" defer></script>
+<script src="js/ash-radian.js?v=20270101b" defer></script>
+<script src="js/autumn-agents-chat.js?v=20270101b" defer></script>
+<script src="js/autumn-admin-agents.js?v=20270101b" defer></script>
+<script src="js/autumn-theme-art.js?v=20270101b" defer></script>
+<script src="js/autumn-minimal.js?v=20270101b" defer></script>
+<script src="js/autumn-call.js?v=20270101b" defer></script>
+<script src="js/autumn-vad.js?v=20270101b" defer></script>
+<script src="js/autumn-latex.js?v=20270101b" defer></script>
+<script src="js/autumn-side-tabs.js?v=20270101b" defer></script>
+<script src="js/autumn-journal.js?v=20270101b" defer></script>
+<script src="js/autumn-admin-console.js?v=20270101b" defer></script>
 </body>
 </html>
