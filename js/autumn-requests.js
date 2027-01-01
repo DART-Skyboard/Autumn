@@ -44,7 +44,13 @@
     { command: 'grammar allocate <text>', access: 'guest',
       description: 'Allocate Tool Radian states for <text> via AutumnGrammarReference.allocate.' },
     { command: 'grammar check <text>', access: 'guest',
-      description: 'Check <text> against the grammar reference (check/validate, else allocate).' },
+      description: 'Check <text>: local spell/grammar correction + allocation of the corrected text.' },
+    { command: 'grammar correct <text>', access: 'guest',
+      description: 'Correct spelling/grammar in <text> locally; returns corrected text + corrections with rule names.' },
+    { command: 'grammar spell <word>', access: 'guest',
+      description: 'Spell-check one word locally; ranked candidates from the in-app lexicon/WordNet.' },
+    { command: 'grammar correction notes on|off', access: 'guest',
+      description: 'Toggle the “I read that as…” correction note in chat replies.' },
     { command: 'shell64 status', access: 'guest',
       description: 'Report seeded Native Shell64 (Ash Tree) chunks, if loaded.' },
     { command: 'shell64 learn status', access: 'guest',
@@ -255,7 +261,18 @@
     }
 
     // Grammar: keep the argument's original case.
-    m = raw.match(/^grammar\s+(allocate|check)\s+([\s\S]+)$/i);
+    if (/^grammar\s+correction\s+notes\s+(on|off)$/i.test(raw)) {
+      var connNotes = global && global.AutumnConnectors;
+      if (!connNotes ||
+          typeof connNotes.setCorrectionNotesEnabled !== 'function') {
+        return fail('grammar.correction.notes', 'connector-unavailable',
+          'AutumnConnectors is not loaded (load js/autumn-connectors.js).');
+      }
+      return ok('grammar.correction.notes', {
+        correctionNotes: connNotes.setCorrectionNotesEnabled(
+          /on$/i.test(raw)) });
+    }
+    m = raw.match(/^grammar\s+(allocate|check|correct|spell)\s+([\s\S]+)$/i);
     if (m) {
       var verb = m[1].toLowerCase();
       var arg = m[2].trim();
@@ -265,6 +282,15 @@
         return fail(action, 'grammar-reference-unavailable',
           'AutumnGrammarReference is not loaded, so grammar ' + verb +
           ' cannot run yet.');
+      }
+      if (verb === 'correct' || verb === 'spell') {
+        var fn = verb === 'correct' ? ref.correct : ref.spell;
+        if (typeof fn !== 'function') {
+          return fail(action, 'grammar-reference-unavailable',
+            'AutumnGrammarReference.' + verb + ' is not available.');
+        }
+        return settle(action, fn.call(ref,
+          verb === 'spell' ? arg.split(/\s+/)[0] : arg));
       }
       if (verb === 'allocate') {
         if (typeof ref.allocate !== 'function') {
@@ -282,9 +308,9 @@
       }
       return settle(action, checker.call(ref, arg));
     }
-    if (/^grammar\s+(allocate|check)\s*$/i.test(raw)) {
+    if (/^grammar\s+(allocate|check|correct|spell)\s*$/i.test(raw)) {
       return fail('grammar', 'missing-argument',
-        'Usage: grammar allocate <text> | grammar check <text>');
+        'Usage: grammar allocate|check|correct <text> | grammar spell <word>');
     }
 
     if (lower === 'shell64 status') {

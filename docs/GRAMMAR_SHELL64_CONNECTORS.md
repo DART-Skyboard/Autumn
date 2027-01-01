@@ -341,3 +341,65 @@ autoRead setting.
 Tests: `node tests/test-voice-chat.js` (6 tests: voice transcript
 end-to-end, talk-back same-text, typed parity, TTS toggle,
 attachment/non-admin fall-through, operate sources).
+
+## Grammar correction + spell checking (local, socket-operated)
+
+Ash Tree corrects before it researches, so the index is operated with
+the corrected query. Everything is local and deterministic — no outside
+connector: candidates come from the built-in common lexicon in
+`js/autumn-grammar-reference.js`, same-origin app assets
+(`nlp/english-lexicon.json`, `nlp/corpora-*.json`, loaded by
+`loadLexiconAssets()`), and WordNet buckets the app already loaded
+(`window.AutumnWordNet._data`, harvested by `harvestWordNet()`).
+Ranking: Damerau edit distance, phonetic key, vowel/consonant pattern
+transforms, POS/intent context from `allocate()`, common-word rank;
+candidate scan is indexed by first letter + phonetic key so it stays
+fast at WordNet scale.
+
+- **API:** `AutumnGrammarReference.correct(text)` →
+  `{corrected, changed, corrections:[{from,to,rule,detail}], unknown,
+  allocation}` (allocation is of the corrected text);
+  `spell(word, {pos})` → ranked candidates with rule names;
+  `check(text)` = correction + allocation; `vowelPattern(word)`,
+  `registerLexicon(data, source)`, `lexiconSize()`.
+- **Vowel/consonant rules** (`RULES.spelling`, `SPELLING_RULES`):
+  VCe silent e makes the vowel long (make, pine; hoping drops e,
+  hopping doubles the consonant to keep the vowel short); two vowels
+  together act together/long and quiet a following vowel — in
+  *learned* the `ea` digraph + two consonants silence the `-ed` e;
+  V+CC+V does not silence the same way; VV+C+e silences the final e;
+  plus ie/ei and y→i. `vowelPattern('learned')` →
+  skeleton `CVVCCVC`, digraph `ea`, silent e.
+- **Grammar correction:** subject–verb agreement (they is → they are;
+  he go → he goes; she don't → she doesn't), tense (did you went →
+  did you go; have went → have gone; is go → is going), a/an,
+  homophones in context (their/there, your/you're, its/it's, to/too,
+  then/than, were/where after know), missing apostrophes, repeated
+  words, filler removal, voice run-on splitting, capitalization, and
+  terminal punctuation (? for interrogatives). Clean text is unchanged.
+- **Pipeline:** `Shell64Learn.operate()` corrects first, researches
+  Ergo/native/web with the corrected allocation, and condenses each
+  correction as a learned **rule state** (`correction:<rule>:<hash>`,
+  structural by default — rule + hashes, raw from/to only with content
+  learning on), so index operation improves with use. Opt out per call
+  with `{correct: false}`. Result carries `correctedPrompt` +
+  `correction`.
+- **Chat:** replies open with “I read that as: …” (with rule names)
+  when correction changed the prompt. Toggle in the CONNECTORS panel
+  (“Show ‘I read that as…’ correction note”), via
+  `grammar correction notes on|off`, or
+  `AutumnConnectors.setCorrectionNotesEnabled(bool)`; correction itself
+  always runs.
+- **Requests:** `grammar correct <text>`, `grammar spell <word>`,
+  `grammar check <text>` (now correction + allocation),
+  `grammar correction notes on|off`.
+
+Examples: `she dont know were teh libary is` → “She doesn't know where
+the library is.”; `um i went to the store and then i bought milk and
+then i came home` → three sentences; `the learnde vowel is silent` →
+“The learned vowel is silent.”
+
+Tests: `node tests/test-grammar-correct.js` (8 tests: spell ranking,
+silent-e/digraph patterns, lexicon/WordNet registration, agreement/
+tense/articles, voice run-ons, operate-with-corrected-query + learned
+correction states, request commands, chat note toggle).

@@ -292,6 +292,11 @@
     ordinals: ORDINALS.slice(),
     contractions: clone(CONTRACTIONS),
     fillers: FILLERS.slice(),
+    spelling: {
+      silentE: 'VCe: long vowel, silent final e (make, pine); drop e before -ing (hoping), double consonant to keep short vowel (hopping).',
+      vowelDigraph: 'Two vowels together act together/long and quiet a following vowel (learned: ea together, -ed e silent).',
+      counts: 'VV+CC+V quiets last vowel; V+CC+V does not; VV+C+e silences final e.'
+    },
     sequence: {
       capitalization: [
         'Capitalize the first word of a sentence.',
@@ -765,6 +770,835 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Spell checking + grammar correction (local, deterministic)          */
+  /*                                                                     */
+  /* No outside connector: candidates come from (a) the built-in common */
+  /* lexicon below, (b) same-origin app assets registered at runtime    */
+  /* (nlp/english-lexicon.json, nlp/corpora-*.json via                  */
+  /* loadLexiconAssets()), and (c) WordNet buckets already loaded by    */
+  /* the app (window.AutumnWordNet._data) harvested by                   */
+  /* harvestWordNet(). Ranking: edit distance, phonetic key, vowel/     */
+  /* consonant pattern transforms, POS/intent context from allocate(),  */
+  /* then common-word rank.                                             */
+  /*                                                                     */
+  /* Vowel/consonant spelling rules (user's formulation, 2027-01-01):   */
+  /* two vowels together act together and are long, which shortens/     */
+  /* quiets the vowel that follows (learned: ea together, the e of -ed  */
+  /* is silent); one vowel + two consonants + a vowel does not silence  */
+  /* it the same way; two vowels + one consonant silences the final e   */
+  /* (please, breathe pattern family); and vowel-consonant-e (VCe)     */
+  /* makes the first vowel long with a silent final e (make, pine).    */
+  /* vowelPattern() encodes these so correction can prefer candidates   */
+  /* that obey them (e.g. adding/dropping a silent e, doubling a        */
+  /* consonant to keep a vowel short: hop -> hopping, hope -> hoping). */
+  /* ------------------------------------------------------------------ */
+
+  var SPELLING_RULES = {
+    silentE: 'Vowel + consonant + final e: the vowel is long and the e ' +
+      'is silent (make, pine, hope). Drop the e before -ing/-ed ' +
+      '(hoping, hoped); keep it before a consonant suffix (hopeful).',
+    vowelDigraph: 'Two vowels together act together as one long vowel ' +
+      '(ea in learned, ai in rain); a following vowel is quieted — ' +
+      'the e of -ed in learned is silent.',
+    shortVowel: 'One vowel closed by consonant(s) is short (hop, pin, ' +
+      'learn- stem vowel shortened by the digraph+consonants). Double ' +
+      'the final consonant before -ing/-ed to keep it short ' +
+      '(hopping, pinned) instead of adding silent e.',
+    vowelConsonantCounts: 'Pattern counts decide silence: VV + CC + V ' +
+      'quiets the last vowel (learned); V + CC + V does not silence it ' +
+      'the same way; VV + C + e silences the final e.',
+    ieEi: 'i before e except after c, or when sounding like a in ' +
+      'neighbor/weigh (believe, receive, eight).',
+    yToI: 'Consonant + y becomes i before -es/-ed/-er (try->tries, ' +
+      'happy->happier); keep y before -ing (trying).'
+  };
+
+  function isVowelCh(ch) { return 'aeiou'.indexOf(ch) >= 0; }
+
+  // Classify the vowel/consonant skeleton of a word and whether its
+  // final e is silent under the rules above.
+  function vowelPattern(word) {
+    var w = String(word || '').toLowerCase().replace(/[^a-z]/g, '');
+    var skeleton = w.split('').map(function (ch) {
+      return isVowelCh(ch) ? 'V' : 'C';
+    }).join('');
+    var silentE = false, rule = null, longVowel = null;
+    var m;
+    if (/[aeiou][aeiou][^aeiou]e$/.test(w)) {
+      silentE = true; rule = 'vowel-digraph + consonant + silent e';
+    } else if ((m = w.match(/([aeiou])([^aeiou])e$/)) && w.length > 2 &&
+        !/(ee|oe|ye)$/.test(w)) {
+      silentE = true; longVowel = m[1]; rule = 'silent-e (VCe)';
+    } else if (/[aeiou][aeiou][^aeiou][^aeiou]e[ds]?$/.test(w) ||
+               /ea[^aeiou][^aeiou]ed$/.test(w)) {
+      silentE = true; rule = 'vowel digraph quiets following e (learned)';
+    }
+    var digraphs = w.match(/[aeiou][aeiou]/g) || [];
+    return { word: w, skeleton: skeleton, digraphs: digraphs,
+             silentE: silentE, longVowel: longVowel, rule: rule,
+             vowelCount: (w.match(/[aeiou]/g) || []).length,
+             consonantCount: w.length - (w.match(/[aeiou]/g) || []).length };
+  }
+
+  /* Built-in common lexicon (rank = position; earlier = more common). */
+  var COMMON_WORDS = ('the of and a an to in is you that it he was for on are as with his they i at be this have from or one had by words but not what all were we when your can said there use each which she do how their if will up other about out many then them these so some her would make like him into time has look two more write go see number no way could people my than first water been call who oil its now find long down day did get come made may part over new sound take only little work know place year live me back give most very after thing our just name good sentence man think say great where help through much before line right too mean old any same tell boy follow came want show also around form three small set put end does another well large must big even such because turn here why ask went men read need land different home us move try kind hand picture again change off play spell air away animal house point page letter mother answer found study still learn should world high every near add food between own below country plant last school father keep tree never start city earth eye light thought head under story saw left few while along might close something seem next hard open example begin life always those both paper together got group often run important children side feet car mile night walk white sea began grow took river four carry state once book hear stop without second later miss idea enough eat face watch far indian really almost let above girl sometimes mountain cut young talk soon list song being leave family body music color stand sun questions fish area mark dog horse birds problem complete room knew since ever piece told usually friends easy heard order red door sure become top ship across today during short better best however low hours black products happened whole measure remember early waves reached listen wind rock space covered fast several hold himself toward five step morning passed vowel true hundred against pattern numeral table north slowly money map busy pulled draw voice seen cold cried plan notice south sing war ground fall king town unit figure certain field travel wood fire upon done english road half ten fly gave box finally wait correct oh quickly person became produce fact street inch multiply nothing course stay wheel full force blue object decide surface deep moon island foot system busy test record boat common gold possible plane stead dry wonder laugh thousand ago ran check game shape equate hot miss brought heat snow tire bring yes distant fill east paint language among grand ball yet wave drop heart present heavy dance engine position arm wide sail material size vary settle speak weight general ice matter circle pair include divide syllable felt perhaps pick sudden count square reason length represent art subject region energy hunt probable bed brother egg ride cell believe fraction forest sit race window store summer train sleep prove lone leg exercise wall catch mount wish sky board joy winter sat written wild instrument kept glass grass cow job edge sign visit past soft fun bright gas weather month million bear finish happy hope flower clothe strange gone jump baby eight village meet root buy raise solve metal whether push seven paragraph third shall held hair describe cook floor either result burn hill safe cat century consider type law bit coast copy phrase silent tall sand soil roll temperature finger industry value fight lie beat excite natural view sense capital chair danger fruit rich thick soldier process operate practice separate difficult doctor please protect noon whose locate ring character insect caught period indicate radio spoke atom human history effect electric expect crop modern element hit student corner party supply whose imagine provide suffix especially segment rule molecule determine human history effect electric expect crop modern element hit student corner party supply imagine provide especially segment rule molecule determine ' +
+  'grammar spelling correction spell check learned learn learning silent vowel vowels consonant consonants pattern patterns research analysis prompt prompts neural network networks index indexes shell socket bay connector connectors connect connected disconnect hugging face model models file files data allocate allocation decipher conversation voice text chat window microphone grammar correct corrected sentence sentences word words letter letters punctuation capitalization tense agreement subject verb object pronoun pronouns adjective adverb noun nouns verbs adjectives adverbs question questions answer answers please thank thanks hello autumn ergo radian reflex ash tree leatr shell64 native seed chunk chunks state states tool tools maze puzzle envelope hammer stick knife scissors degrees angle angles variable variables library libraries resource resources browse browsing internet website page pages image images audio video videos book books server servers game games robotic sensory sensor sensors upload uploaded profile theme panel panels button buttons settings account admin user users sign login token tokens manifest shard shards tensor tensors decoder decode decoded lookup inference generate generated generating response responses reply replies talk talking speak speaking listen listening read reading write writing type typing keyboard screen recording test testing check checking fix fixed build built building assemble assembled sync synced store stored storage memory journal emotion emotions sigma checkpoint checkpoints buoyancy geological maritime aerospace foundation performance ' +
+  'time year people way day man woman child world life hand part place case week company system program question work government number night point home water room mother area money story fact month different lot right study book eye job word business issue side kind head house service friend father power hour game line political end everyone among ever stand bad lose however member pay law meet car nearly include continue set later community much name five once white least president learn real change team minute best several idea kid body information nothing ago right lead social understand whether watch together follow around parent only stop face anything create public already speak others read level allow add office spend door health person art sure such war history party result change morning reason research girl moment himself air teacher force education love human feeling price produce fact morning reason research ' +
+  'able above abroad absent absorb abstract absurd abuse access accident accompany account accurate accuse achieve acid acknowledge acquire across act action active actor actress actual adapt addition address adequate adjust admire admission admit adult advance advantage adventure advertise advice advise affair affect afford afraid after again age agency agenda agent agree ahead aid aim alarm album alcohol alert alike alive alley allow ally almost alone aloud already also alter although always amazing amount analysis ancient anger angle angry animal announce annual another answer anticipate anxiety any apart apartment apologize apparent appeal appear apple application apply appointment appreciate approach appropriate approve april architect area argue arise armed army arrange arrest arrive arrow article artist ashamed ask asleep aspect assess asset assign assist associate assume assure athlete atmosphere attach attack attempt attend attention attitude attract audience author automatic autumn available average avoid awake award aware awful baby back background bad bag bake balance ball ban band bank bar bare bargain barn barrier base basic basket bath battle bay beach bean bear beat beautiful become bed bee beef before begin behave behavior behind belief bell belong below belt bench bend benefit beside best bet better between beyond bible bid big bill bind bird birth bit bite bitter black blade blame blank blast bleed bless blind block blood blow blue board boat body boil bold bolt bomb bond bone book boost boot border borrow boss bother bottle bottom bounce bound bowl brain branch brave bread break breath breathe breeze brick bridge brief bright bring broad broken brother brow brown brush bubble budget build bullet bundle burden burn burst bury bus bush business busy but butter button buy buyer cable cage cake calculate calendar calm camera camp campaign campus can cancel cancer candidate candle canvas capable capital captain capture car carbon card care career careful carpet carry cart case cash cast castle casual cat catch cattle cause cease ceiling celebrate cell center central century ceremony certain chain chair chalk champion chance change chapter charge charity chart chase cheap check cheese chemical chest chicken chief child choice choose church cigarette circle cite citizen city civil claim class classic classify classroom clause clean clear clerk clever click client climate climb clock close cloth clothes cloud club clue coach coast coat code coffee cold collapse colleague collect college color column combat come comedy comfort command comment commercial common communicate community company compare compete complain complete complex component compose compound computer concentrate concept concern concert conclude condition conduct conference confidence confirm conflict confuse congratulate congress connect conscious consider consist constant consult contact contain contemporary content contest context continue contract contrast control convenient conversation cook cookie cool cope copy core corn correct cost cottage cotton couch could count county couple course court cousin cover crack craft crash crazy cream create credit crew crime crisis criterion critic crop cross crowd crucial cruel crush cry cultural culture cup cure curious current curtain curve custom customer cut cycle daily damage dance danger dare dark data date daughter dawn dead deal dear death debate debt decade decide decision declare decline decorate decrease deep deer defeat defend define definitely degree delay deliver demand democracy demonstrate dense deny department depend deposit depth deputy derive describe desert design desk desperate destroy detail detect develop device devote diagram dialogue diamond diary die diet differ difficult dig dimension dinner direct dirt dirty disagree disappear disaster discipline discount discover discuss disease dish dismiss display distance distant distinct distribute district divide doctor document dog doll domain door dose double doubt down dozen draft drag drain drama draw dream dress drift drink drive drop drown drum dry duck due dull dump during dust dutch duty each eager ear early earn earth ease easily east easy eat economic edge edit education effort egg either elbow elder elect elegant element elephant elevator elite else embarrass embrace emerge emotion employ empty enable encounter end enemy energy enforce engage engine english enhance enjoy enough ensure enter entire entry envelope episode equal equipment error escape especially essay establish estate estimate ethics evaluate even evening event every evidence evil exact example exceed exchange excite excuse exercise exhibit exist exit expand expect expense experience experiment explain explode export expose express extend extra eye fabric face facility fact factor fade fail faint fair faith fall false familiar famous fan fancy far farm fashion fast fat fate father fault favorite fear feather feature february federal fee feed feel fellow female fence festival fetch fever few fiber fiction field fierce fifth fight figure file fill film final finance find fine finger finish fire firm first fish fishing fit fitness fix flag flame flash flat flavor flee flesh flight float flood floor flour flow fluent fly focus fog fold folk follow food fool foot for force foreign forest forget forgive fork form formal former fort fortune forward found frame framework free freeze frequency frequent fresh friend frog from front frost fruit fuel full fun function fundamental funeral funny fur furniture further future gain galaxy gallery game gap garage garbage garden gas gate gather gay gear gender gene general genius genre gentle genuine gesture ghost giant gift girl give glad glance glass global glory glove glow goal goat god gold golden golf good government grab grace grade gradually grain grand grant grape graph grasp grass grateful grave gray great green greet grief grin grip grocery ground group grow growth guarantee guard guess guest guide guilty guitar gun guy habit habitat hair half hall hand handle hang happen happy harbor hard harm harvest hat hate have hazard head heal health hear heart heat heaven heavy heel height helicopter hell hello helmet help hence her herb here hero herself hesitate hey hidden high highlight highly highway hill him himself hint hire his history hit hobby hockey hold hole holy home honest honey honor hope horizon horn horrible horse hospital host hotel hour house however huge human humor hunt hurry hurt husband hypothesis ice icon idea ideal identify idle ignore ill illegal illness image imagine immediate immigrant immune impact implement imply import impose improve incentive incident include income increase indeed index indicate individual industrial industry infant infection inflation influence inform ingredient initial initially inner input inquiry insect inside insight insist inspire install instance instead instrument insurance intellectual intelligence intend intense interaction interest internal international internet interpret interrupt interview introduce invent invest investigate invite involve iron island issue item jacket january japanese jazz jeans jet job join joint joke journal journey joy judge juice jump junior jury just justify keen keep key kick kid kill kind kingdom kiss kit kitchen knee knife knock know label labor lack ladder lady lake lamp land landscape lane language lap large largely laser last late later laugh laundry law lawsuit layer lazy lead leaf league lean learn leather leave lecture left leg legal lemon lend length lens less lesson let letter level liberal library license life lift light like limit line link lion liquid list listen literally literature little live load loan local locate lock log lonely long look loose lose loss lot loud love lovely lover low lower luck luggage lunch lung luxury machine mad magazine magic mail main maintain major make male mall manage manner manufacturer many map march margin marine mark market marriage married mask mass master match material math matter maximum may maybe meal mean meanwhile measure meat mechanism media medical meet member memory mental mention menu mere merely mess metal meter method middle might mild milk mind mine minimum minor minute miracle mirror miss missile mission mistake mix mode model modest mom moment monitor month mood moon moral more moreover morning most mostly mother motion motor mount mouse mouth move movie much multiple murder muscle museum music must mutual myself mystery myth naked name narrow nation native natural near nearby nearly neck need negative negotiate neighbor neither nerve nervous nest net network never nevertheless new news newspaper next nice night noble nobody nod noise nomination none nonetheless nor normal normally north northern nose notable note nothing notice notion novel now nuclear number numerous nurse nut oak object obligation observation observe obtain obvious occasion occupation occur ocean odd off offense offer officer official often oh oil ok old olympic on once one onion online only onto open operate opinion opponent opportunity option or orange order ordinary organ organic organization origin other others ought our ourselves out outcome outside oven over overall overcome owe own owner pace pack package page pain paint pair palace palm pan panel panic pant paper parade parent park part participant particular partly partner party pass passage passenger passion past patch path patient pattern pause pay peace peak peanut peer penalty people pepper per perfect perform perhaps period permanent permit person personal pet phase phenomenon philosophy phone photo phrase physical piano pick picture pie piece pig pile pilot pin pink pioneer pipe pitch place plain plan plane planet plant plastic plate platform play please pleasure plenty plot plus pocket poem poet poetry point pole police policy poll pollution pool poor pop popular population porch port portion pose position positive possess possibility post pot potato potential pound pour poverty powder power practical praise pray precisely predict prefer premise premium preparation presence present president press pressure pretend pretty prevent previous price pride priest primarily prime principal print prior prison privacy private prize probably problem procedure proceed process produce profession professor profile profit program progress project promise proof proper property prospect protect proud prove provide psychology public publication publish pull punishment purchase pure purpose pursue push put qualify quality quarter queen question quick quietly quit quite quote race radical radio rail rain raise range rank rapid rare rate rather ratio raw reach react read ready real realm rear reason rebel recall receive recent recipe recognition recognize recommend record recover red reduce refer reflect reform refrigerator refuse regard region register regular regulate reinforce reject relate release relevant relief rely remain remarkable remember remind remote remove rent repair repeat replace reply report represent republic request require rescue resemble reservation resident resist resolution resolve resort resource respect respond response responsibility rest restaurant restore restriction result retain retire return reveal revenue review revolution reward rhythm rice rich rid ride rifle right rigid ring riot rise risk rival river road roast robot rock rocket role roll romantic roof rookie room root rope rough roughly round route routine row rub rude rule run rural rush russian ruthless sad safe sail salad salary sale salt same sample sanction sand satisfaction sauce save say scale scan scared scenario scene schedule scheme scholar school science scope score scratch screen script sea search season seat second secret section sector secure see seed seek seem segment seize select self sell seminar senior sense sensitive sentence separate sequence series serious serve session set setting settle seven several severe sex shade shake shall shame shape share sharp she sheet shelf shell shelter shift shine ship shirt shock shoe shoot shop shore short shot should shoulder shout show shower shut sick side sigh sight sign signal significance significant silence silent silk silly silver similar simple simply sin since sing singer single sink sir sister sit site situation six size ski skill skin slave sleep slice slide slight slim slip slope slow small smart smell smile smoke smooth snake snap snow so soccer social society sock sodium soft software soil solar soldier solid solution solve some son song soon sophisticated sorry sort soul sound soup source south southern space spare speak special species speech speed spend sphere spill spin spirit split spokesman sport spot spread spring square squeeze stability stable staff stage stair stake stand standard star stare start state statement station status stay steady steal steel steep stem step stick still stir stock stomach stone stop storage store storm story straight strange strategic stream street strength strengthen stress stretch strict strike string strip stroke strong structure struggle student studio study stuff stupid style subject submit substance succeed such sudden suffer sugar suggest suicide suit summer super supply support suppose supreme sure surface surgery surprise surround survey survive suspect sustain swear sweat sweep sweet swim swing switch symbol symptom system table tackle tail take tale talent talk tall tank tap tape target task taste tax tea teach team tear technical technique technology teen telephone telescope tell temperature temporary ten tend tennis tension tent term terrible territory test text than thank theater their theme theory therapy there therefore thick thief thin thing think third thorough those though thought thousand threat three throat through throw thus ticket tide tie tight till timber time tin tiny tip tire title to tobacco today toe together tomato tomorrow tone tongue tonight too tool tooth top topic toss total touch tough tour toward tower town toy trace track trade tradition traffic trail train transfer transform translate transport travel tray treat treaty tree trend trial tribe trick trigger trip troop trouble truck true truly trunk trust truth try tube tune tunnel turkey turn tv twelve twenty twice twin two type typical ugly ultimate unable uncle under undergo uniform union unique unit united universe unknown unless unlike unlikely until up upon upper urban urge us use used useful user usual utility vacation valley valuable value van various vary vast vegetable vehicle venture version versus very vessel veteran via victim victory video view village violate violence violent virtual virus visible vision visit visual vital voice volume volunteer vote voter vs vulnerable wage wait wake walk wall wander want war warm warn wash waste watch water wave way weak wealth weapon wear weather weave wedding week weekend weigh welcome welfare well west western wet what whatever wheat wheel when where whereas whether which while whisper white who whole whom whose why wide wife wild will win wind window wine wing winner winter wipe wire wisdom wise wish with withdraw within without witness wolf woman wonder wood wooden word work worker world worried worry worth would wound wrap wrist write writer wrong yard yeah year yell yellow yes yesterday yet yield you young your yours yourself youth zone zoo ' +
+  'learned learnt spelt spelled travelled traveled cancelled canceled labelled labeled modelled modeled focussed focused behaviour behavior colour color flavour flavor honour honor labour labor neighbour neighbor organisation organization recognise recognize realise realize apologise apologize centre center theatre theater metre meter fibre fiber licence license defence defense offence offense practise practice programme program catalogue catalog dialogue dialog analogue analog cheque check tyre tire kerb curb storey story pyjamas pajamas grey gray mould mold plough plow dough though through thought thorough tough enough cough rough laugh daughter slaughter weight eight neighbor weigh freight height straight ' +
+  'cant wont dont isnt arent wasnt werent havent hasnt hadnt doesnt didnt couldnt shouldnt wouldnt mustnt aint gonna wanna gotta kinda sorta dunno yeah yep nope okay ok hi hello hey bye goodbye please thanks thank welcome sorry excuse pardon maybe perhaps probably definitely certainly absolutely exactly actually basically literally seriously honestly hopefully luckily fortunately unfortunately meanwhile otherwise however therefore furthermore moreover nevertheless nonetheless instead besides finally eventually recently currently previously originally naturally obviously clearly simply really very quite rather pretty fairly almost nearly mostly mainly especially particularly generally usually normally typically frequently occasionally sometimes rarely never always often seldom hardly barely scarcely').split(/\s+/);
+
+  var LEXICON = new Map();       // word -> {pos:Set, rank}
+  var LEX_BY_LENGTH = new Map(); // length -> [word]
+  var LEX_BY_FIRST = new Map();  // first letter -> [word]
+  var LEX_BY_PHONETIC = new Map(); // phonetic key -> [word]
+  var lexiconSources = {};
+  function lexAdd(word, pos, rank) {
+    var w = String(word || '').toLowerCase().replace(/^[^a-z]+|[^a-z'-]+$/g, '');
+    if (!w || !/^[a-z][a-z'-]*$/.test(w)) return;
+    var e = LEXICON.get(w);
+    if (!e) {
+      e = { pos: new Set(), rank: rank == null ? 100000 : rank };
+      LEXICON.set(w, e);
+      var bucket = LEX_BY_LENGTH.get(w.length) || [];
+      bucket.push(w); LEX_BY_LENGTH.set(w.length, bucket);
+      var fb = LEX_BY_FIRST.get(w[0]) || [];
+      fb.push(w); LEX_BY_FIRST.set(w[0], fb);
+      var pk = phoneticKey(w);
+      var pb = LEX_BY_PHONETIC.get(pk) || [];
+      pb.push(w); LEX_BY_PHONETIC.set(pk, pb);
+    }
+    if (pos) e.pos.add(pos);
+    if (rank != null && rank < e.rank) e.rank = rank;
+  }
+  COMMON_WORDS.forEach(function (w, i) { lexAdd(w, null, i); });
+  Object.keys(CLOSED_CLASS).forEach(function (k) {
+    CLOSED_CLASS[k].forEach(function (w) { lexAdd(w, k, 10); });
+  });
+  VERBS.forEach(function (w) { lexAdd(w, 'verb', 500); });
+  ADJECTIVES.forEach(function (w) { lexAdd(w, 'adjective', 600); });
+  Object.keys(CONTRACTIONS).forEach(function (w) { lexAdd(w, 'contraction', 50); });
+  Object.keys(NUMBER_WORDS).forEach(function (w) { lexAdd(w, 'number', 100); });
+
+  // Morphological variants so known stems accept -s/-ed/-ing/-er/-est/-ly
+  // with silent-e drop, consonant doubling, and y->i applied.
+  function stemForms(w) {
+    var out = [w];
+    if (/e$/.test(w) && !/(ee|ye|oe)$/.test(w)) out.push(w.slice(0, -1));
+    if (/[^aeiou]y$/.test(w)) out.push(w.slice(0, -1) + 'i');
+    if (/([aeiou])([^aeiouwxy])$/.test(w) && w.length <= 5) {
+      out.push(w + w.slice(-1)); // hop -> hopp- (hopping)
+    }
+    return out;
+  }
+  ['s', 'es', 'ed', 'd', 'ing', 'er', 'est', 'ly', 'ness', 'ment'].forEach(
+    function (sfx) {
+      COMMON_WORDS.slice(0, 1200).forEach(function (w) {
+        if (/(ed|ing|ly)$/.test(w)) return;
+        stemForms(w).forEach(function (stem) {
+          if (sfx === 'es' && !/(s|x|z|ch|sh|[^aeiou]y)$/.test(w) &&
+              !/i$/.test(stem)) return;
+          lexAdd(stem + sfx, null, 5000);
+        });
+      });
+    });
+
+  var IRREGULAR_VERBS = { // base: [past, participle]
+    be: ['was', 'been'], become: ['became', 'become'], begin: ['began', 'begun'],
+    break: ['broke', 'broken'], bring: ['brought', 'brought'],
+    build: ['built', 'built'], buy: ['bought', 'bought'],
+    catch: ['caught', 'caught'], choose: ['chose', 'chosen'],
+    come: ['came', 'come'], cut: ['cut', 'cut'], deal: ['dealt', 'dealt'],
+    do: ['did', 'done'], draw: ['drew', 'drawn'], drive: ['drove', 'driven'],
+    eat: ['ate', 'eaten'], fall: ['fell', 'fallen'], feel: ['felt', 'felt'],
+    fight: ['fought', 'fought'], find: ['found', 'found'],
+    fly: ['flew', 'flown'], forget: ['forgot', 'forgotten'],
+    get: ['got', 'got'], give: ['gave', 'given'], go: ['went', 'gone'],
+    grow: ['grew', 'grown'], have: ['had', 'had'], hear: ['heard', 'heard'],
+    hold: ['held', 'held'], keep: ['kept', 'kept'], know: ['knew', 'known'],
+    lead: ['led', 'led'], learn: ['learned', 'learned'],
+    leave: ['left', 'left'], let: ['let', 'let'], lie: ['lay', 'lain'],
+    lose: ['lost', 'lost'], make: ['made', 'made'], mean: ['meant', 'meant'],
+    meet: ['met', 'met'], pay: ['paid', 'paid'], put: ['put', 'put'],
+    read: ['read', 'read'], rise: ['rose', 'risen'], run: ['ran', 'run'],
+    say: ['said', 'said'], see: ['saw', 'seen'], sell: ['sold', 'sold'],
+    send: ['sent', 'sent'], set: ['set', 'set'], sing: ['sang', 'sung'],
+    sit: ['sat', 'sat'], speak: ['spoke', 'spoken'], spend: ['spent', 'spent'],
+    stand: ['stood', 'stood'], take: ['took', 'taken'],
+    teach: ['taught', 'taught'], tell: ['told', 'told'],
+    think: ['thought', 'thought'], throw: ['threw', 'thrown'],
+    understand: ['understood', 'understood'], wear: ['wore', 'worn'],
+    win: ['won', 'won'], write: ['wrote', 'written']
+  };
+  var PAST_TO_BASE = {}, PARTICIPLE_TO_BASE = {};
+  Object.keys(IRREGULAR_VERBS).forEach(function (base) {
+    lexAdd(base, 'verb', 400);
+    lexAdd(IRREGULAR_VERBS[base][0], 'verb', 400);
+    lexAdd(IRREGULAR_VERBS[base][1], 'verb', 400);
+    PAST_TO_BASE[IRREGULAR_VERBS[base][0]] = base;
+    PARTICIPLE_TO_BASE[IRREGULAR_VERBS[base][1]] = base;
+  });
+
+  function lexiconSize() { return LEXICON.size; }
+
+  // Register same-origin app lexicon assets / WordNet buckets. Accepts:
+  // english-lexicon.json shape, corpora-*.json shape, arrays of words,
+  // {word:[{pos,def,syn}]} WordNet buckets, AutumnWordNet {_data:{a,i,s}}.
+  function registerLexicon(data, source) {
+    var added = 0;
+    function add(w, pos) {
+      var before = LEXICON.size; lexAdd(w, pos, 20000);
+      if (LEXICON.size > before) added++;
+    }
+    function addList(list, pos) {
+      (list || []).forEach(function (item) {
+        if (typeof item === 'string') add(item, pos);
+        else if (item && typeof item === 'object') {
+          if (item.present) { add(item.present, 'verb'); add(item.past, 'verb'); }
+          else if (item.word) add(item.word, pos);
+        }
+      });
+    }
+    if (!data) return { added: 0, size: LEXICON.size };
+    if (Array.isArray(data)) addList(data, null);
+    else if (typeof data === 'object') {
+      if (data._data) { // AutumnWordNet buckets: word -> senses
+        Object.keys(data._data).forEach(function (k) {
+          var bucket = data._data[k] || {};
+          Object.keys(bucket).forEach(function (w) {
+            var senses = bucket[w];
+            var pos = Array.isArray(senses) && senses[0] && senses[0].pos;
+            add(w.replace(/_/g, ' ').split(' ')[0],
+                pos === 'adj' ? 'adjective'
+                  : pos === 'adv' ? 'adverb' : pos);
+          });
+        });
+      }
+      addList(data.nouns, 'noun'); addList(data.verbs, 'verb');
+      addList(data.adjectives || data.adjs, 'adjective');
+      addList(data.adverbs, 'adverb'); addList(data.number_words, 'number');
+      if (data.function_words) {
+        Object.keys(data.function_words).forEach(function (k) {
+          addList(data.function_words[k], k);
+        });
+      }
+      // WordNet bucket: keys are words, values sense arrays.
+      var keys = Object.keys(data);
+      var looksWordNet = keys.length > 20 && keys.slice(0, 20).every(
+        function (k) { return Array.isArray(data[k]); });
+      if (looksWordNet) {
+        keys.forEach(function (w) {
+          var pos = data[w][0] && data[w][0].pos;
+          add(w.replace(/_/g, ' ').split(' ')[0],
+              pos === 'adj' ? 'adjective' : pos === 'adv' ? 'adverb' : pos);
+        });
+      }
+    }
+    if (source) lexiconSources[source] = (lexiconSources[source] || 0) + added;
+    return { added: added, size: LEXICON.size, sources: clone(lexiconSources) };
+  }
+  function harvestWordNet() {
+    var wn = root && root.AutumnWordNet;
+    if (wn && wn._data) return registerLexicon(wn, 'wordnet');
+    return { added: 0, size: LEXICON.size };
+  }
+  // Same-origin app assets only (no outside connector).
+  function loadLexiconAssets(fetchImpl) {
+    var f = fetchImpl || (root && root.fetch);
+    if (typeof f !== 'function') {
+      return Promise.resolve({ added: 0, size: LEXICON.size });
+    }
+    var files = ['nlp/english-lexicon.json', 'nlp/corpora-nouns.json',
+                 'nlp/corpora-verbs.json', 'nlp/corpora-adjs.json',
+                 'nlp/corpora-adverbs.json'];
+    return Promise.all(files.map(function (url) {
+      return Promise.resolve().then(function () { return f(url); })
+        .then(function (r) { return r && r.ok ? r.json() : null; })
+        .then(function (d) { return d ? registerLexicon(d, url).added : 0; })
+        .catch(function () { return 0; });
+    })).then(function (counts) {
+      harvestWordNet();
+      return { added: counts.reduce(function (a, b) { return a + b; }, 0),
+               size: LEXICON.size, sources: clone(lexiconSources) };
+    });
+  }
+
+  function isKnownWord(word) {
+    var w = String(word || '').toLowerCase();
+    if (!w) return true;
+    if (LEXICON.has(w) || CONTRACTIONS[w]) return true;
+    if (/^[a-z]+'[a-z]+$/.test(w)) { // possessive / contraction stem
+      var stem = w.replace(/'s$/, '').replace(/'$/, '');
+      if (LEXICON.has(stem)) return true;
+    }
+    if (w.indexOf('-') > 0) {
+      return w.split('-').every(function (p) { return isKnownWord(p); });
+    }
+    // Morphology: strip suffix, restore silent e / undouble / y.
+    var m = w.match(/^(.+?)(ingly|edly|ness|ment|ing|est|ers|er|ed|ly|es|s)$/);
+    if (m) {
+      var stem = m[1];
+      var tries = [stem, stem + 'e',
+        stem.replace(/([^aeiou])\1$/, '$1'),
+        stem.replace(/i$/, 'y')];
+      if (tries.some(function (t) { return LEXICON.has(t); })) return true;
+    }
+    return false;
+  }
+
+  function phoneticKey(w) {
+    var s = String(w || '').toLowerCase()
+      .replace(/[^a-z]/g, '')
+      .replace(/ph/g, 'f').replace(/gh/g, 'g').replace(/ck/g, 'k')
+      .replace(/qu/g, 'kw').replace(/x/g, 'ks').replace(/c(?=[eiy])/g, 's')
+      .replace(/c/g, 'k').replace(/z/g, 's').replace(/v/g, 'f')
+      .replace(/[^a-z]/g, '');
+    if (!s) return '';
+    var first = s[0];
+    var rest = s.slice(1).replace(/[aeiouyhw]/g, '')
+      .replace(/(.)\1+/g, '$1');
+    return first + rest;
+  }
+  function editDistance(a, b) { // Damerau (adjacent transposition = 1)
+    var la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 3) return 99;
+    var d = [];
+    for (var i = 0; i <= la; i++) { d.push([i]); }
+    for (var j = 1; j <= lb; j++) d[0][j] = j;
+    for (i = 1; i <= la; i++) {
+      for (j = 1; j <= lb; j++) {
+        var cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1,
+                           d[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+      }
+    }
+    return d[la][lb];
+  }
+  // Pattern transforms a speller plausibly missed (silent e, doubling,
+  // digraph swaps, ie/ei, y/i). Returns candidate -> rule name.
+  function patternTransforms(w) {
+    var out = {};
+    function put(c, rule) { if (c && c !== w && !out[c]) out[c] = rule; }
+    put(w + 'e', 'silent-e');
+    if (/e$/.test(w)) put(w.slice(0, -1), 'silent-e');
+    put(w.replace(/(.)\1/g, '$1'), 'double-consonant');
+    for (var i = 1; i < w.length; i++) {
+      if (!isVowelCh(w[i])) put(w.slice(0, i + 1) + w[i] + w.slice(i + 1),
+                                'double-consonant');
+    }
+    put(w.replace(/ie/g, 'ei'), 'ie-ei'); put(w.replace(/ei/g, 'ie'), 'ie-ei');
+    put(w.replace(/y$/, 'i'), 'y-to-i'); put(w.replace(/i$/, 'y'), 'y-to-i');
+    put(w.replace(/er$/, 're'), 'er-re'); put(w.replace(/re$/, 'er'), 'er-re');
+    put(w.replace(/or$/, 'our'), 'or-our'); put(w.replace(/our$/, 'or'), 'or-our');
+    put(w.replace(/ize$/, 'ise'), 'ize-ise'); put(w.replace(/ise$/, 'ize'), 'ize-ise');
+    // Vowel digraph / single-vowel swaps (voice-transcript vowel errors).
+    var digraphs = ['ea', 'ee', 'ai', 'ay', 'oa', 'ow', 'ie', 'ei', 'ou', 'oo'];
+    digraphs.forEach(function (dg) {
+      if (w.indexOf(dg) >= 0) {
+        digraphs.forEach(function (alt) {
+          put(w.replace(dg, alt), 'vowel-digraph');
+        });
+        put(w.replace(dg, dg[0]), 'vowel-digraph');
+      }
+    });
+    for (i = 0; i < w.length; i++) {
+      if (isVowelCh(w[i])) {
+        'aeiou'.split('').forEach(function (v) {
+          put(w.slice(0, i) + v + w.slice(i + 1), 'vowel-substitution');
+        });
+      }
+    }
+    return out;
+  }
+
+  var HOMOPHONES = {
+    their: ['there', "they're"], there: ['their', "they're"],
+    your: ["you're"], its: ["it's"], to: ['too', 'two'],
+    too: ['to', 'two'], then: ['than'], weather: ['whether'],
+    hear: ['here'], here: ['hear'], right: ['write'], write: ['right'],
+    know: ['no'], no: ['know'], new: ['knew'], knew: ['new'],
+    by: ['buy', 'bye'], buy: ['by'], week: ['weak'], weak: ['week'],
+    principal: ['principle'], principle: ['principal'],
+    affect: ['effect'], effect: ['affect'], accept: ['except'],
+    except: ['accept'], loose: ['lose'], lose: ['loose'],
+    quiet: ['quite'], quite: ['quiet'], breath: ['breathe'],
+    breathe: ['breath'], advice: ['advise'], advise: ['advice'],
+    practice: ['practise'], stationary: ['stationery'],
+    stationery: ['stationary'], sight: ['site'], site: ['sight'],
+    past: ['passed'], passed: ['past'], led: ['lead'], lead: ['led'],
+    through: ['threw'], threw: ['through'], where: ['wear', 'ware'],
+    wear: ['where'], whole: ['hole'], hole: ['whole']
+  };
+
+  // spell(word, {pos, intent, limit}) -> ranked local candidates.
+  function spell(word, opts) {
+    opts = opts || {};
+    harvestWordNet();
+    var raw = String(word || '').trim();
+    var w = raw.toLowerCase().replace(/^[^a-z']+|[^a-z']+$/g, '');
+    var known = isKnownWord(w);
+    var scored = new Map();
+    function consider(cand, rule, bonus) {
+      if (!cand || cand === w || !LEXICON.has(cand)) return;
+      var dist = editDistance(w, cand);
+      var maxDist = w.length <= 4 ? 1 : w.length <= 7 ? 2 : 3;
+      if (dist > maxDist && !bonus) return;
+      var entry = LEXICON.get(cand);
+      var score = 100 - dist * 22 - Math.min(30, entry.rank / 250);
+      if (phoneticKey(w) === phoneticKey(cand)) score += 14;
+      if (cand[0] === w[0]) score += 6;
+      if (opts.pos && entry.pos.has(opts.pos)) score += 12;
+      if (opts.pos === 'verb' && PAST_TO_BASE[cand]) score += 6;
+      score += bonus || 0;
+      var prev = scored.get(cand);
+      if (!prev || score > prev.score) {
+        scored.set(cand, { word: cand, score: Math.round(score * 10) / 10,
+          distance: dist, rule: rule || 'edit-distance',
+          pos: Array.from(entry.pos), pattern: vowelPattern(cand) });
+      }
+    }
+    if (known) {
+      (HOMOPHONES[w] || []).forEach(function (c) {
+        scored.set(c, { word: c, score: 82, distance: editDistance(w, c),
+          rule: 'homophone', pos: [], pattern: vowelPattern(c) });
+      });
+      return { word: raw, normalized: w, known: true,
+               pattern: vowelPattern(w),
+               candidates: Array.from(scored.values())
+                 .slice(0, opts.limit || 5),
+               lexiconSize: LEXICON.size, sources: clone(lexiconSources) };
+    }
+    var transforms = patternTransforms(w);
+    Object.keys(transforms).forEach(function (c) {
+      consider(c, transforms[c], 8);
+    });
+    (HOMOPHONES[w] || []).forEach(function (c) {
+      consider(c.replace(/'/g, ''), 'homophone', 10);
+      if (c.indexOf("'") > 0 && !scored.has(c)) {
+        scored.set(c, { word: c, score: 82, distance: editDistance(w, c),
+          rule: 'homophone', pos: [], pattern: vowelPattern(c) });
+      }
+    });
+    var maxDist = w.length <= 4 ? 1 : w.length <= 7 ? 2 : 3;
+    // Indexed scan (WordNet-scale safe): same first letter or same
+    // phonetic key, length within edit range. Pattern transforms and
+    // homophones above already cover cross-letter spelling rules.
+    var seenCand = new Set();
+    [].concat(LEX_BY_FIRST.get(w[0]) || [],
+              LEX_BY_PHONETIC.get(phoneticKey(w)) || [])
+      .forEach(function (cand) {
+        if (seenCand.has(cand)) return;
+        seenCand.add(cand);
+        if (Math.abs(cand.length - w.length) > maxDist) return;
+        consider(cand, 'edit-distance', 0);
+      });
+    var candidates = Array.from(scored.values())
+      .sort(function (a, b) { return b.score - a.score; })
+      .slice(0, opts.limit || 5);
+    return { word: raw, normalized: w, known: known,
+             pattern: vowelPattern(w), candidates: candidates,
+             lexiconSize: LEXICON.size,
+             sources: clone(lexiconSources) };
+  }
+
+  /* ----- grammar correction ----- */
+
+  var PROPER_WORDS = {};
+  ('monday tuesday wednesday thursday friday saturday sunday january ' +
+   'february march april may june july august september october november ' +
+   'december english french spanish german italian autumn leatr ergo hugging france spain germany italy america canada mexico japan china india').split(' ')
+    .forEach(function (w) { PROPER_WORDS[w] =
+      w.charAt(0).toUpperCase() + w.slice(1); });
+  PROPER_WORDS.leatr = 'LEATR'; PROPER_WORDS.ergo = 'Ergo';
+  PROPER_WORDS.autumn = 'Autumn';
+
+  function thirdPerson(base) {
+    if (base === 'have') return 'has';
+    if (base === 'be') return 'is';
+    if (/(s|x|z|ch|sh|o)$/.test(base)) return base + 'es';
+    if (/[^aeiou]y$/.test(base)) return base.slice(0, -1) + 'ies';
+    return base + 's';
+  }
+  function pastForm(base) {
+    if (IRREGULAR_VERBS[base]) return IRREGULAR_VERBS[base][0];
+    if (/e$/.test(base)) return base + 'd';
+    if (/[^aeiou]y$/.test(base)) return base.slice(0, -1) + 'ied';
+    if (/^[a-z]*[aeiou][^aeiouwxy]$/.test(base) && base.length <= 5) {
+      return base + base.slice(-1) + 'ed'; // hop -> hopped (short vowel)
+    }
+    return base + 'ed';
+  }
+  function ingForm(base) {
+    if (base === 'lie') return 'lying';
+    if (/ie$/.test(base)) return base.slice(0, -2) + 'ying';
+    if (/e$/.test(base) && !/(ee|ye|oe)$/.test(base)) {
+      return base.slice(0, -1) + 'ing'; // hope -> hoping (silent e drops)
+    }
+    if (/^[a-z]*[aeiou][^aeiouwxy]$/.test(base) && base.length <= 5) {
+      return base + base.slice(-1) + 'ing'; // hop -> hopping
+    }
+    return base + 'ing';
+  }
+  function baseVerbForm(w) {
+    if (PAST_TO_BASE[w]) return PAST_TO_BASE[w];
+    if (PARTICIPLE_TO_BASE[w]) return PARTICIPLE_TO_BASE[w];
+    if (VERBS.has(w)) return w;
+    var m = w.match(/^(.+?)(ing|ed|es|s)$/);
+    if (m) {
+      var tries = [m[1], m[1] + 'e', m[1].replace(/([^aeiou])\1$/, '$1'),
+                   m[1].replace(/i$/, 'y')];
+      for (var i = 0; i < tries.length; i++) {
+        if (VERBS.has(tries[i]) || IRREGULAR_VERBS[tries[i]]) return tries[i];
+      }
+    }
+    return null;
+  }
+
+  VERBS.forEach(function (base) {
+    if (SETS.auxiliaries.has(base)) return;
+    lexAdd(thirdPerson(base), 'verb', 450);
+    lexAdd(pastForm(base), 'verb', 450);
+    lexAdd(ingForm(base), 'verb', 450);
+  });
+  ('mat rug hat bat rat pat sat fat flat chat brat frog log fog jog ' +
+   'pig wig dig fig big rig cup pup mud bud sun fun run gun bun bus ' +
+   'fox box six fix mix wax tax max yes yet web wet wed').split(' ')
+    .forEach(function (w) { lexAdd(w, null, 800); });
+  ['learned', 'spelling', 'grammar', 'received', 'hoping', 'hopping']
+    .forEach(function (w) { lexAdd(w, null, 300); });
+
+  var MISSING_APOSTROPHE = { dont: "don't", cant: "can't", wont: "won't",
+    isnt: "isn't", arent: "aren't", wasnt: "wasn't", werent: "weren't",
+    havent: "haven't", hasnt: "hasn't", hadnt: "hadn't",
+    doesnt: "doesn't", didnt: "didn't", couldnt: "couldn't",
+    shouldnt: "shouldn't", wouldnt: "wouldn't", im: "I'm", ive: "I've",
+    ill: "I'll", youre: "you're", theyre: "they're", thats: "that's",
+    whats: "what's", lets: "let's" };
+
+  // correct(text, opts) -> {input, corrected, changed, corrections,
+  // unknown, allocation} — allocation is of the corrected text, so the
+  // socket researches the corrected query against the index.
+  function correct(text, opts) {
+    opts = opts || {};
+    var input = text == null ? '' : String(text);
+    var corrections = [], unknown = [];
+    function note(from, to, rule, detail) {
+      if (from === to) return;
+      corrections.push({ from: from, to: to, rule: rule,
+                         detail: detail || null });
+    }
+    var work = input.replace(/\s+/g, ' ').trim();
+    if (work !== input.trim()) {
+      note(input.trim(), work, 'spacing', 'Collapsed repeated whitespace.');
+    }
+    // Punctuation spacing.
+    var spaced = work.replace(/\s+([,.!?;:])/g, '$1')
+                     .replace(/([,.!?;:])([A-Za-z])/g, '$1 $2');
+    if (spaced !== work) { note(work, spaced, 'punctuation-spacing'); work = spaced; }
+
+    var allocation0 = allocate(work);
+    var posByWord = allocation0.tokens
+      .filter(function (t) { return t.type === 'word'; })
+      .map(function (t) { return t.pos; });
+
+    // Tokenize keeping punctuation as separate tokens.
+    var rawTokens = work.match(/[A-Za-z]+(?:'[A-Za-z]+)?|\d+(?:\.\d+)?|[^\sA-Za-z\d]/g) || [];
+    var words = []; // {text, lower, punct} sequence
+    rawTokens.forEach(function (t) {
+      if (/^[A-Za-z]/.test(t)) words.push({ text: t, lower: t.toLowerCase() });
+      else if (/^\d/.test(t)) words.push({ text: t, lower: t, number: true });
+      else words.push({ text: t, punct: true });
+    });
+
+    // 1) Fillers + repeated words (voice transcripts).
+    var kept = [], wordIdx = -1;
+    words.forEach(function (tok) {
+      if (!tok.punct) wordIdx++;
+      tok.pos = posByWord[wordIdx] || null;
+      tok.wordIndex = wordIdx;
+      if (!tok.punct && FILLERS.indexOf(tok.lower) >= 0 &&
+          opts.keepFillers !== true) {
+        note(tok.text, '', 'filler-removal',
+             'Voice filler removed before research.');
+        return;
+      }
+      var prev = kept[kept.length - 1];
+      if (!tok.punct && prev && !prev.punct && prev.lower === tok.lower &&
+          ['had', 'that'].indexOf(tok.lower) < 0) {
+        note(tok.text, '', 'repeated-word', 'Duplicated word removed.');
+        return;
+      }
+      kept.push(tok);
+    });
+    words = kept;
+
+    // 2) Spell checking, context-ranked. Proper nouns / acronyms kept.
+    words.forEach(function (tok, i) {
+      if (tok.punct || tok.number) return;
+      var w = tok.lower;
+      if (isKnownWord(w)) return;
+      var sentenceStart = i === 0 ||
+        (words[i - 1] && words[i - 1].punct &&
+         /[.!?]/.test(words[i - 1].text));
+      if (/^[A-Z][a-z]+$/.test(tok.text) && !sentenceStart) return; // proper
+      if (/^[A-Z]{2,}$/.test(tok.text)) return; // acronym
+      var res = spell(w, { pos: tok.pos, limit: 5 });
+      var best = res.candidates[0];
+      var threshold = w.length <= 3 ? 78 : 62;
+      if (best && best.score >= threshold) {
+        var replacement = best.word;
+        if (/^[A-Z]/.test(tok.text)) {
+          replacement = replacement.charAt(0).toUpperCase() +
+            replacement.slice(1);
+        }
+        note(tok.text, replacement, 'spelling:' + best.rule,
+             'Local lexicon candidate (score ' + best.score + ').');
+        tok.text = replacement; tok.lower = replacement.toLowerCase();
+      } else {
+        unknown.push(tok.text);
+      }
+    });
+
+    function wordAt(i) { // nth word token (skipping punctuation)
+      var n = -1;
+      for (var k = 0; k < words.length; k++) {
+        if (!words[k].punct && ++n === i) return words[k];
+      }
+      return null;
+    }
+    function wordList() { return words.filter(function (t) { return !t.punct; }); }
+    function setWord(tok, to, rule, detail) {
+      if (!tok || tok.text === to) return;
+      note(tok.text, to, rule, detail);
+      tok.text = to; tok.lower = to.toLowerCase();
+    }
+
+    // 3) Homophone / function-word context rules.
+    words.forEach(function (tok) {
+      if (!tok.punct && MISSING_APOSTROPHE[tok.lower]) {
+        var to = MISSING_APOSTROPHE[tok.lower];
+        if (/^[A-Z]/.test(tok.text)) {
+          to = to.charAt(0).toUpperCase() + to.slice(1);
+        }
+        note(tok.text, to, 'missing-apostrophe');
+        tok.text = to; tok.lower = to.toLowerCase();
+      }
+    });
+    var wl = wordList();
+    wl.forEach(function (tok, i) {
+      var prev = wl[i - 1], next = wl[i + 1];
+      var p = prev && prev.lower, n = next && next.lower;
+      if (tok.lower === 'their' && (n === 'is' || n === 'are' || n === 'was')) {
+        setWord(tok, 'there', 'homophone:their-there');
+      } else if (tok.lower === 'there' && next &&
+                 ['house', 'car', 'book', 'name', 'work'].indexOf(n) >= 0) {
+        setWord(tok, 'their', 'homophone:there-their');
+      } else if (tok.lower === 'your' && n === 'welcome') {
+        setWord(tok, "you're", 'homophone:your-youre');
+      } else if (tok.lower === 'its' && (n === 'a' || n === 'the' ||
+                 n === 'not' || n === 'going' || n === 'quite' ||
+                 n === 'quiet' || n === 'very' || n === 'so')) {
+        setWord(tok, "it's", 'homophone:its-its');
+      } else if (tok.lower === 'to' && next &&
+                 ['much', 'many', 'late', 'early', 'big', 'small']
+                   .indexOf(n) >= 0) {
+        setWord(tok, 'too', 'homophone:to-too');
+      } else if (tok.lower === 'then' && prev &&
+                 ['more', 'better', 'bigger', 'smaller', 'faster', 'rather']
+                   .indexOf(p) >= 0) {
+        setWord(tok, 'than', 'homophone:then-than');
+      } else if (tok.lower === 'weather' && next &&
+                 ['to', 'or', 'i', 'you', 'it'].indexOf(n) >= 0) {
+        setWord(tok, 'whether', 'homophone:weather-whether');
+      } else if (tok.lower === 'loose' && p && p !== 'a' && p !== 'the' &&
+                 ['i', 'you', 'we', 'they', 'he', 'she'].indexOf(p) >= 0) {
+        setWord(tok, 'lose', 'homophone:loose-lose');
+      } else if (tok.lower === 'were' && prev &&
+                 ['know', 'ask', 'wonder', 'tell'].indexOf(p) >= 0) {
+        setWord(tok, 'where', 'homophone:were-where');
+      } else if (tok.lower === 'quiet' && next &&
+                 ['good', 'big', 'small', 'sure', 'right'].indexOf(n) >= 0) {
+        setWord(tok, 'quite', 'homophone:quiet-quite');
+      }
+    });
+
+    // 4) Agreement + tense.
+    wl = wordList();
+    wl.forEach(function (tok, i) {
+      var prev = wl[i - 1], next = wl[i + 1];
+      var p = prev && prev.lower, n = next && next.lower;
+      var w = tok.lower;
+      // a/an
+      if ((w === 'a' || w === 'an') && next) {
+        var vowelSound = /^[aeiou]/i.test(n) &&
+          !/^(uni|use|user|euro|one|once)/.test(n);
+        if (/^(hour|honest|heir)/.test(n)) vowelSound = true;
+        setWord(tok, vowelSound ? 'an' : 'a', 'article-agreement');
+        return;
+      }
+      // be-verb agreement
+      if (p === 'i' && (w === 'is' || w === 'are')) {
+        setWord(tok, 'am', 'subject-verb-agreement');
+      } else if (['he', 'she', 'it'].indexOf(p) >= 0 && w === 'are') {
+        setWord(tok, 'is', 'subject-verb-agreement');
+      } else if (['they', 'we', 'you'].indexOf(p) >= 0 && w === 'is') {
+        setWord(tok, 'are', 'subject-verb-agreement');
+      } else if (['he', 'she', 'it'].indexOf(p) >= 0 && w === 'were') {
+        setWord(tok, 'was', 'subject-verb-agreement');
+      } else if (['they', 'we', 'you'].indexOf(p) >= 0 && w === 'was') {
+        setWord(tok, 'were', 'subject-verb-agreement');
+      } else if (['he', 'she', 'it'].indexOf(p) >= 0 && w === "don't") {
+        setWord(tok, "doesn't", 'subject-verb-agreement');
+      } else if (['they', 'we', 'you', 'i'].indexOf(p) >= 0 &&
+                 w === "doesn't") {
+        setWord(tok, "don't", 'subject-verb-agreement');
+      } else if (['he', 'she', 'it'].indexOf(p) >= 0 && w === 'have') {
+        setWord(tok, 'has', 'subject-verb-agreement');
+      } else if (['they', 'we', 'you', 'i'].indexOf(p) >= 0 && w === 'has') {
+        setWord(tok, 'have', 'subject-verb-agreement');
+      }
+      // Lexical verb agreement: he go -> goes; they goes -> go.
+      var base = baseVerbForm(w);
+      if (base && !SETS.auxiliaries.has(base) && !SETS.auxiliaries.has(w)) {
+        if (['he', 'she', 'it'].indexOf(p) >= 0 && w === base) {
+          setWord(tok, thirdPerson(base), 'subject-verb-agreement');
+        } else if (['they', 'we', 'you', 'i'].indexOf(p) >= 0 &&
+                   w === thirdPerson(base)) {
+          setWord(tok, base, 'subject-verb-agreement');
+        }
+      }
+      // Tense: did/will/modal + past -> base; has/have + past -> participle.
+      var prev2 = wl[i - 2] && wl[i - 2].lower;
+      var auxBefore = ['did', 'will', 'would', 'can', 'could', 'shall',
+        'should', 'may', 'might', 'must'].indexOf(p) >= 0 ||
+        (SETS.pronouns.has(p || '') &&
+         ['did', 'will', 'would', 'can', 'could', 'shall', 'should',
+          'may', 'might', 'must'].indexOf(prev2) >= 0);
+      if (auxBefore && base && w !== base &&
+          !SETS.auxiliaries.has(w)) {
+        setWord(tok, base, 'tense-after-auxiliary',
+                'Base form follows auxiliary.');
+      } else if (['has', 'have', 'had'].indexOf(p) >= 0 && base &&
+                 IRREGULAR_VERBS[base] &&
+                 w === IRREGULAR_VERBS[base][0] &&
+                 w !== IRREGULAR_VERBS[base][1]) {
+        setWord(tok, IRREGULAR_VERBS[base][1], 'tense-perfect-participle');
+      } else if (['am', 'is', 'are', 'was', 'were'].indexOf(p) >= 0 &&
+                 base && w === base && base !== 'be') {
+        setWord(tok, ingForm(base), 'tense-continuous',
+                'Progressive -ing after be-verb (silent-e/doubling rules).');
+      }
+      // more/most + comparative redundancy.
+      if ((w === 'more' || w === 'most') && next &&
+          /^(better|worse|best|worst)$/.test(n)) {
+        note(tok.text, '', 'comparative-redundancy');
+        tok.text = ''; tok.lower = ''; tok.removed = true;
+      }
+    });
+    words = words.filter(function (t) { return !t.removed; });
+
+    // Yesterday/tomorrow tense anchors (first lexical verb only).
+    wl = wordList();
+    var lowers = wl.map(function (t) { return t.lower; });
+    if (lowers.indexOf('yesterday') >= 0) {
+      for (var yi = 0; yi < wl.length; yi++) {
+        var yb = baseVerbForm(wl[yi].lower);
+        if (yb && wl[yi].lower === yb && yb !== 'be') {
+          setWord(wl[yi], pastForm(yb), 'tense-yesterday-anchor');
+          break;
+        }
+      }
+    }
+
+    // 5) Run-on splitting: long unpunctuated voice transcripts split at
+    // "and then <pronoun>" / conjunction + new subject clauses.
+    var hasTerminator = words.some(function (t) {
+      return t.punct && /[.!?]/.test(t.text);
+    });
+    if (!hasTerminator && wordList().length >= 10) {
+      var out = [], sinceBreak = 0;
+      for (var ri = 0; ri < words.length; ri++) {
+        var tok2 = words[ri];
+        var n1 = words[ri + 1], n2 = words[ri + 2], n3 = words[ri + 3];
+        var isAndThen = !tok2.punct && tok2.lower === 'and' &&
+          n1 && !n1.punct && n1.lower === 'then' &&
+          n2 && !n2.punct && SETS.pronouns.has(n2.lower);
+        var isConjSubject = !tok2.punct &&
+          ['and', 'but', 'so'].indexOf(tok2.lower) >= 0 &&
+          n1 && !n1.punct && SETS.pronouns.has(n1.lower) &&
+          n2 && !n2.punct && (SETS.auxiliaries.has(n2.lower) ||
+            baseVerbForm(n2.lower));
+        if (sinceBreak >= 3 && (isAndThen || isConjSubject)) {
+          out.push({ text: '.', punct: true, inserted: true });
+          note('(run-on)', '.', 'run-on-split',
+               'Voice run-on split into sentences.');
+          if (isAndThen) ri += 1; // drop "and then"
+          else ri += 0;           // drop conjunction below
+          sinceBreak = 0;
+          continue; // conjunction token itself is dropped
+        }
+        out.push(tok2);
+        if (!tok2.punct) sinceBreak++;
+      }
+      words = out;
+    }
+
+    // 6) Rebuild with capitalization + terminal punctuation.
+    var sentencesText = [], cur = [];
+    words.forEach(function (tok) {
+      if (tok.punct && /[.!?]/.test(tok.text)) {
+        cur.push(tok); sentencesText.push(cur); cur = [];
+      } else cur.push(tok);
+    });
+    if (cur.length) sentencesText.push(cur);
+    var rebuilt = sentencesText.map(function (sent) {
+      var hasTerm = sent.length && sent[sent.length - 1].punct &&
+        /[.!?]/.test(sent[sent.length - 1].text);
+      var text = '';
+      sent.forEach(function (tok, idx) {
+        if (tok.punct) { text += tok.text; return; }
+        var w2 = tok.text;
+        if (tok.lower === 'i') w2 = 'I';
+        else if (PROPER_WORDS[tok.lower] && idx > 0) {
+          w2 = PROPER_WORDS[tok.lower];
+        }
+        if (idx === 0 || (sent[idx - 1] && sent[idx - 1].punct &&
+            /[.!?]/.test(sent[idx - 1].text))) {
+          var cap = w2.charAt(0).toUpperCase() + w2.slice(1);
+          if (cap !== w2) {
+            note(w2, cap, 'capitalization', 'Sentence-initial capital.');
+            w2 = cap;
+          }
+        }
+        text += (text && !/[(["']$/.test(text) ? ' ' : '') + w2;
+      });
+      text = text.trim();
+      if (text && !hasTerm && opts.terminalPunctuation !== false) {
+        var alloc = allocate(text);
+        var term = alloc.grammar.interrogative ? '?' : '.';
+        note('(end)', term, 'terminal-punctuation');
+        text += term;
+      }
+      return text;
+    }).filter(Boolean).join(' ');
+
+    return { input: input, corrected: rebuilt,
+             changed: rebuilt !== input.trim(),
+             corrections: corrections, unknown: unknown,
+             allocation: allocate(rebuilt),
+             lexiconSize: LEXICON.size };
+  }
+  function check(text, opts) {
+    var c = correct(text, opts);
+    return { input: c.input, corrected: c.corrected, changed: c.changed,
+             corrections: c.corrections, unknown: c.unknown,
+             allocation: c.allocation };
+  }
+
+  /* ------------------------------------------------------------------ */
   /* mergeIntoGrammarDict(): fill missing keys, never overwrite          */
   /* ------------------------------------------------------------------ */
 
@@ -850,6 +1684,16 @@
     RULES: RULES,
     allocate: allocate,
     annotate: allocate,
+    correct: correct,
+    check: check,
+    spell: spell,
+    isKnownWord: isKnownWord,
+    vowelPattern: vowelPattern,
+    registerLexicon: registerLexicon,
+    harvestWordNet: harvestWordNet,
+    loadLexiconAssets: loadLexiconAssets,
+    lexiconSize: lexiconSize,
+    SPELLING_RULES: SPELLING_RULES,
     mergeIntoGrammarDict: mergeIntoGrammarDict
   };
   Object.freeze(api);
@@ -858,6 +1702,17 @@
 
   if (root) {
     root.AutumnGrammarReference = api;
+    // Local assets only: same-origin lexicon JSON + already-loaded
+    // WordNet buckets. No outside connector for spell checking.
+    if (typeof document !== 'undefined' &&
+        root.AUTUMN_GRAMMAR_LEXICON !== false) {
+      loadLexiconAssets().catch(function () {});
+      var harvestTries = 0;
+      var harvestTimer = setInterval(function () {
+        harvestWordNet();
+        if (++harvestTries >= 30) clearInterval(harvestTimer);
+      }, 1000);
+    }
     // Poll briefly for the grammar engine and attach as .grammarReference.
     // Never throw if it is absent (or frozen); give up after ~5 seconds.
     var tries = 0;

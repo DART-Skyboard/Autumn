@@ -45,6 +45,7 @@
   var HF_CONNECTION_KEY = 'autumn.hf.connection.v1';
   var HF_TOKEN_KEY = 'autumn.hf.token.v1';
   var ERGO_CHAT_KEY = 'autumn.ergo.chat.v1';
+  var CORRECTION_NOTES_KEY = 'autumn.correction.notes.v1';
   var ERGO_META_KEY = 'autumn.ergo.connection.v1';
   var HF_WHOAMI_URL = 'https://huggingface.co/api/whoami-v2';
   var HF_AUTHORIZE_URL = 'https://huggingface.co/oauth/authorize';
@@ -766,6 +767,17 @@
     writeJson(ERGO_CHAT_KEY, { enabled: !!enabled });
     return ergoChatEnabled();
   }
+  // Correction note toggle: chat replies may open with
+  // “I read that as: …” when spell/grammar correction changed the
+  // prompt before research. Default on; correction itself always runs.
+  function correctionNotesEnabled() {
+    var v = readJson(CORRECTION_NOTES_KEY);
+    return v == null ? true : v.enabled !== false;
+  }
+  function setCorrectionNotesEnabled(enabled) {
+    writeJson(CORRECTION_NOTES_KEY, { enabled: !!enabled });
+    return correctionNotesEnabled();
+  }
   function shouldRouteChat(text) {
     return !!(text && String(text).trim() && ergoStatus().connected &&
       ergoChatEnabled() && isAdmin());
@@ -792,6 +804,16 @@
     var sentence = (allocation.sentences || [])[0] || {};
     var lines = [];
     lines.push('◈ Ergo Shell64 (decoded index lookup — not inference)');
+    if (ctx.correction && ctx.correction.changed &&
+        ctx.correctionNotes !== false && correctionNotesEnabled()) {
+      lines.push('I read that as: “' + ctx.correction.corrected + '”' +
+        (ctx.correction.corrections && ctx.correction.corrections.length
+          ? ' (' + ctx.correction.corrections.map(function (c) {
+              return c.rule;
+            }).filter(function (r, i, a) { return a.indexOf(r) === i; })
+              .join(', ') + ')'
+          : ''));
+    }
     var grammarBits = [];
     if (sentence.type) grammarBits.push(sentence.type + ' sentence');
     if (sentence.subject) grammarBits.push('subject “' + sentence.subject + '”');
@@ -912,7 +934,10 @@
         research: function (allocation) {
           return researchAll(allocation, bounds, options);
         },
-        respond: function (ctx) { return composeErgoReply(ctx); }
+        respond: function (ctx) {
+          ctx.correctionNotes = options.correctionNotes;
+          return composeErgoReply(ctx);
+        }
       })).then(function (r) {
         return { ok: !!(r && r.ok), routed: true, source: source,
           action: 'connector.ergo.chat',
@@ -929,14 +954,20 @@
         action: 'connector.ergo.chat', error: 'grammar-unavailable',
         message: 'AutumnGrammarReference is not loaded.' });
     }
-    var allocation = grammar.allocate(String(text));
+    var correction = typeof grammar.correct === 'function'
+      ? grammar.correct(String(text)) : null;
+    var allocation = correction && correction.allocation
+      ? correction.allocation : grammar.allocate(String(text));
     return researchAll(allocation, bounds, options).then(function (research) {
       return { ok: true, routed: true, source: source,
         action: 'connector.ergo.chat',
         sources: research.map(function (r) { return r.type; }),
         text: composeErgoReply({ prompt: text, allocation: allocation,
+          correction: correction,
+          correctionNotes: options.correctionNotes,
           research: research }),
-        result: { allocation: allocation, research: research } };
+        result: { allocation: allocation, correction: correction,
+                  research: research } };
     });
   }
 
@@ -1062,6 +1093,8 @@
     buildHfOAuthUrl: buildHfOAuthUrl,
     hfClientId: hfClientId,
     ergoChatEnabled: ergoChatEnabled,
+    correctionNotesEnabled: correctionNotesEnabled,
+    setCorrectionNotesEnabled: setCorrectionNotesEnabled,
     setErgoChatEnabled: setErgoChatEnabled,
     shouldRouteChat: shouldRouteChat,
     composeErgoReply: composeErgoReply,
@@ -1320,6 +1353,18 @@
     chatToggleRow.appendChild(document.createTextNode(
       ' Use Ergo in main chat (admin; decoded-index lookup)'));
     panel.appendChild(chatToggleRow);
+    var notesToggleRow = el('label', 'ac-status');
+    notesToggleRow.style.cssText = 'display:block;margin-top:4px;cursor:pointer';
+    var notesToggle = el('input');
+    notesToggle.type = 'checkbox';
+    notesToggle.checked = correctionNotesEnabled();
+    notesToggle.addEventListener('change', function () {
+      setCorrectionNotesEnabled(notesToggle.checked);
+    });
+    notesToggleRow.appendChild(notesToggle);
+    notesToggleRow.appendChild(document.createTextNode(
+      ' Show “I read that as…” correction note in chat'));
+    panel.appendChild(notesToggleRow);
     panel.appendChild(actionButton('Inspect header (admin)', a.isAdmin,
       'Admin-only: handling the model file is restricted to ' + a.adminUsername,
       function () { return inspectErgoHeader(); }));

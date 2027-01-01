@@ -19,7 +19,10 @@ function check(name, fn) {
 /* --- static tables --------------------------------------------------- */
 check('API shape', () => {
   assert.deepStrictEqual(Object.keys(G).sort(),
-    ['CHARACTERS', 'PUNCTUATION', 'RULES', 'allocate', 'annotate', 'mergeIntoGrammarDict']);
+    ['CHARACTERS', 'PUNCTUATION', 'RULES', 'SPELLING_RULES', 'allocate',
+     'annotate', 'check', 'correct', 'harvestWordNet', 'isKnownWord',
+     'lexiconSize', 'loadLexiconAssets', 'mergeIntoGrammarDict',
+     'registerLexicon', 'spell', 'vowelPattern']);
   assert.strictEqual(G.annotate, G.allocate);
 });
 

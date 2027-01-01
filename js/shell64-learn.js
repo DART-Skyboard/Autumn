@@ -479,6 +479,29 @@
       return finish(result, o.source || 'document');
     }
 
+    // Corrections condense as learned rule states: the index learns
+    // which grammar/spelling rules fired, so operating it improves.
+    // Structural by default (rule + hashes); raw from/to only when
+    // content learning is explicitly enabled.
+    function learnCorrections(correction, o) {
+      o = o || {};
+      var result = emptyResult(o.source || 'correction');
+      if (!correction || consentOff()) return result;
+      (correction.corrections || []).forEach(function (c) {
+        if (!c || !c.rule) return;
+        var value = { rule: c.rule,
+                      fromHash: Nat.fnv1a(String(c.from || '')),
+                      toHash: Nat.fnv1a(String(c.to || '')) };
+        if (contentEnabled) { value.from = c.from; value.to = c.to; }
+        var entry = fieldEntry(
+          'correction:' + c.rule + ':' +
+            Nat.fnv1a(String(c.from || '') + '>' + String(c.to || '')),
+          c.rule, value, o.source || 'correction', o);
+        tally(result, observe('rule', entry, o.source || 'correction'));
+      });
+      return finish(result, o.source || 'correction');
+    }
+
     function learnInteraction(interaction, o) {
       o = o || {};
       var result = emptyResult(o.source || 'interaction');
@@ -494,6 +517,9 @@
       if (allocation) {
         mergeResult(result, learnAllocation(allocation,
           Object.assign({}, o, { source: o.source || 'prompt' })));
+      }
+      if (interaction.correction) {
+        mergeResult(result, learnCorrections(interaction.correction, o));
       }
       if (interaction.ergo) {
         mergeResult(result, learnErgo(interaction.ergo, o));
@@ -692,7 +718,17 @@
           error: 'grammar-reference-unavailable',
           message: 'AutumnGrammarReference is not loaded.' });
       }
-      var allocation = g.allocate(String(prompt || ''));
+      // Correct first: spell/grammar correction (local, no connector)
+      // so research operates the index with the corrected query.
+      var correction = null;
+      if (o.correct !== false && typeof g.correct === 'function') {
+        try { correction = g.correct(String(prompt || '')); }
+        catch (e) { correction = null; }
+      }
+      var correctedPrompt = correction ? correction.corrected
+                                       : String(prompt || '');
+      var allocation = correction && correction.allocation
+        ? correction.allocation : g.allocate(correctedPrompt);
       var researchPromise;
       if (typeof o.research === 'function') {
         researchPromise = Promise.resolve()
@@ -728,17 +764,25 @@
         var respond = typeof o.respond === 'function' ? o.respond
           : (typeof opts.respond === 'function' ? opts.respond : null);
         var response = respond
-          ? respond({ prompt: prompt, allocation: allocation,
+          ? respond({ prompt: prompt, correctedPrompt: correctedPrompt,
+                      correction: correction, allocation: allocation,
                       research: research })
           : null;
         return Promise.resolve(response).then(function (responseText) {
           var learned = learnInteraction({
-            prompt: prompt, allocation: allocation, research: research,
-            response: responseText || null
+            prompt: correctedPrompt, originalPrompt: prompt,
+            correction: correction, allocation: allocation,
+            research: research, response: responseText || null
           }, o);
           save();
           return { ok: true, action: 'shell64.operate', result: {
             allocation: allocation, research: research,
+            prompt: prompt, correctedPrompt: correctedPrompt,
+            correction: correction ? {
+              corrected: correction.corrected,
+              changed: correction.changed,
+              corrections: correction.corrections,
+              unknown: correction.unknown } : null,
             sources: research.map(function (r) { return r.type; }),
             response: responseText || null, learned: learned,
             status: status()
@@ -933,6 +977,7 @@
       learnEvent: learnEvent,
       learnText: learnText,
       learnInteraction: learnInteraction,
+      learnCorrections: learnCorrections,
       learnSource: learnSource,
       registerAdapter: registerAdapter,
       adapters: function () { return Object.keys(adapters).sort(); },
@@ -1061,8 +1106,14 @@
           try {
             if (env && env.ok && !env._shell64Learned) {
               env._shell64Learned = true;
-              if (env.action === 'grammar.allocate' ||
+              if (env.action === 'grammar.correct' ||
                   env.action === 'grammar.check') {
+                if (env.result && env.result.allocation) {
+                  learn.learnAllocation(env.result.allocation,
+                    { source: 'prompt' });
+                }
+                learn.learnCorrections(env.result, { source: 'request' });
+              } else if (env.action === 'grammar.allocate') {
                 learn.learnAllocation(env.result, { source: 'prompt' });
               } else if (String(env.action).indexOf('shell64.learn') !== 0 &&
                          env.action !== 'help') {
@@ -1090,7 +1141,8 @@
   };
   // Convenience delegates to the default learner.
   ['learnAllocation', 'learnErgo', 'learnEvent', 'learnText',
-   'learnInteraction', 'learnSource', 'operate', 'queryNative',
+   'learnInteraction', 'learnCorrections', 'learnSource', 'operate',
+   'queryNative',
    'webResearch', 'status', 'manifest',
    'chunks', 'assembleWithSeed', 'syncToGitHub'].forEach(function (name) {
     api[name] = function () {
