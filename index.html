@@ -34,7 +34,7 @@ window.__autumnStripLogLogic = function (text) {
 };
 window.__AUTUMN_BUILD__ = '20270101-assimilation3';
 </script>
-<script src="js/jots-embed.js?v=20270101p"></script>
+<script src="js/jots-embed.js?v=20270101q"></script>
 <title>Autumn | Radical Deepscale</title>
 <meta name="title" content="Autumn | Radical Deepscale">
 <meta name="description" content="Exploring the intersection of AI, scientific visualization, and 3D animation through the Lead Edge Ash Tree Reflex Neural Network.">
@@ -2990,20 +2990,20 @@ select.ash-ctrl-input{cursor:pointer}
   text-shadow:0 0 7px rgba(56,190,255,.55), 0 0 14px rgba(56,190,255,.25);
 }
 </style>
-<script src="js/autumn-nlp.js?v=20270101p"></script>
-<script src="js/wordnet_loader.js?v=20270101p"></script>
-<script src="js/cn_loader.js?v=20270101p"></script>
-<script src="js/code_loader.js?v=20270101p"></script>
-<script src="js/conceptnet_loader.js?v=20270101p"></script>
-<script src="js/autumn-grammar-engine.js?v=20270101p"></script>
+<script src="js/autumn-nlp.js?v=20270101q"></script>
+<script src="js/wordnet_loader.js?v=20270101q"></script>
+<script src="js/cn_loader.js?v=20270101q"></script>
+<script src="js/code_loader.js?v=20270101q"></script>
+<script src="js/conceptnet_loader.js?v=20270101q"></script>
+<script src="js/autumn-grammar-engine.js?v=20270101q"></script>
 <!-- Grammar reference, native shell64, requests, shell64 decoder, connectors (docs/GRAMMAR_SHELL64_CONNECTORS.md) -->
-<script src="js/autumn-grammar-reference.js?v=20270101p"></script>
-<script src="js/shell64-native.js?v=20270101p"></script>
-<script src="js/shell64-learn.js?v=20270101p"></script>
-<script src="js/autumn-requests.js?v=20270101p"></script>
-<script src="js/shell64-decoder.js?v=20270101p"></script>
-<script src="js/autumn-assimilate.js?v=20270101p"></script>
-<script src="js/autumn-connectors.js?v=20270101p"></script>
+<script src="js/autumn-grammar-reference.js?v=20270101q"></script>
+<script src="js/shell64-native.js?v=20270101q"></script>
+<script src="js/shell64-learn.js?v=20270101q"></script>
+<script src="js/autumn-requests.js?v=20270101q"></script>
+<script src="js/shell64-decoder.js?v=20270101q"></script>
+<script src="js/autumn-assimilate.js?v=20270101q"></script>
+<script src="js/autumn-connectors.js?v=20270101q"></script>
 <script>
 /* Load native shell64 seed chunks into window.Shell64NativeSeed = {manifest, chunks}.
    Async and failure-tolerant: consumers read the seed lazily, and a failed
@@ -3038,15 +3038,15 @@ select.ash-ctrl-input{cursor:pointer}
   });
 })();
 </script>
-<link rel="stylesheet" href="css/desktop-layout.css?v=20270101p">
-<link rel="stylesheet" href="css/autumn-minimal.css?v=20270101p">
-<link rel="stylesheet" href="css/autumn-call.css?v=20270101p">
-<link rel="stylesheet" href="css/autumn-vad.css?v=20270101p">
-<link rel="stylesheet" href="css/autumn-latex.css?v=20270101p">
-<link rel="stylesheet" href="css/autumn-responsive.css?v=20270101p">
-<link rel="stylesheet" href="css/autumn-side-tabs.css?v=20270101p">
-<link rel="stylesheet" href="css/autumn-admin-console.css?v=20270101p">
-<script src="js/desktop-layout.js?v=20270101p"></script>
+<link rel="stylesheet" href="css/desktop-layout.css?v=20270101q">
+<link rel="stylesheet" href="css/autumn-minimal.css?v=20270101q">
+<link rel="stylesheet" href="css/autumn-call.css?v=20270101q">
+<link rel="stylesheet" href="css/autumn-vad.css?v=20270101q">
+<link rel="stylesheet" href="css/autumn-latex.css?v=20270101q">
+<link rel="stylesheet" href="css/autumn-responsive.css?v=20270101q">
+<link rel="stylesheet" href="css/autumn-side-tabs.css?v=20270101q">
+<link rel="stylesheet" href="css/autumn-admin-console.css?v=20270101q">
+<script src="js/desktop-layout.js?v=20270101q"></script>
 <script src="https://raw.githubusercontent.com/DART-Skyboard/leatr-ash/main/wordnet/wordnet-loader.js"></script>
 
 <style id="rd-responsive-v2">
@@ -3228,7 +3228,7 @@ header {
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"></script>
-<link rel="stylesheet" href="css/theme-backdrops.css?v=20270101p">
+<link rel="stylesheet" href="css/theme-backdrops.css?v=20270101q">
 </head>
 <script>
 (function(){
@@ -9682,9 +9682,98 @@ async function pollHordeJob(jobId, maxWaitMs, onProgress) {
 
 // ── Text-to-image pipeline ────────────────────────────────────
 // Dedicated vision analysis — identifies people, objects, scenes from attached images
+/* Attachment analysis: real canvas concept/composition extraction
+ * (palette, brightness, saturation, edge density, aspect) feeding
+ * Ergo/reference compose + native learning. This is the analysis
+ * layer Intuition/FRAX training will consume; generation itself
+ * stays with the user's own tool — nothing here fakes a vision
+ * model or a generator. */
+function _autumnColorName(r,g,b){
+  var mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+  if(mx<38) return 'near-black';
+  if(mn>215) return 'soft white';
+  if(mx-mn<24) return mx>150?'pale grey':'charcoal grey';
+  var h; if(mx===r) h=((g-b)/(mx-mn))*60; else if(mx===g) h=120+((b-r)/(mx-mn))*60; else h=240+((r-g)/(mx-mn))*60;
+  if(h<0)h+=360;
+  var names=[[15,'warm red'],[45,'amber orange'],[70,'golden yellow'],[95,'leaf green'],[150,'emerald green'],[185,'teal'],[215,'sky blue'],[255,'deep blue'],[290,'violet'],[330,'magenta pink'],[361,'warm red']];
+  for(var i=0;i<names.length;i++){ if(h<names[i][0]) return (mx<110?'deep ':'')+names[i][1]; }
+  return 'warm red';
+}
+function _autumnAnalyzeImage(img){
+  return new Promise(function(resolve){
+    var src=img.previewDataUrl||img.thumbnail||img.dataUrl||img.blobUrl||img.fileURL||'';
+    var meta={kind:img.isVideo?'video':img.isAudio?'audio':img.isDoc?'doc':'image',
+      fileName:img.fileName||'',width:img.width||0,height:img.height||0,colors:[],concepts:[]};
+    var nameLc=(meta.fileName||'').toLowerCase();
+    if(/screenshot|screen.?shot|img_|photo/.test(nameLc)) meta.concepts.push(/screenshot/.test(nameLc)?'screenshot':'photograph');
+    if(!src||meta.kind!=='image'){ resolve(meta); return; }
+    var el=new Image();
+    el.onload=function(){
+      try{
+        meta.width=el.naturalWidth||meta.width; meta.height=el.naturalHeight||meta.height;
+        var W=48,H=Math.max(1,Math.round(48*(meta.height||1)/(meta.width||1)));
+        H=Math.min(H,96);
+        var cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+        var cx=cv.getContext('2d'); cx.drawImage(el,0,0,W,H);
+        var d=cx.getImageData(0,0,W,H).data;
+        var buckets={},bright=0,sat=0,edges=0,n=W*H;
+        for(var i=0;i<n;i++){
+          var r=d[i*4],g=d[i*4+1],b=d[i*4+2];
+          var name=_autumnColorName(r,g,b);
+          buckets[name]=(buckets[name]||0)+1;
+          bright+=(r+g+b)/765;
+          var mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+          sat+=mx? (mx-mn)/mx : 0;
+          if(i%W<W-1){ var j=(i+1)*4;
+            if(Math.abs(r-d[j])+Math.abs(g-d[j+1])+Math.abs(b-d[j+2])>90) edges++; }
+        }
+        meta.brightness=bright/n; meta.saturation=sat/n;
+        meta.edgeDensity=edges/Math.max(1,n-H);
+        meta.colors=Object.keys(buckets).sort(function(a,b){return buckets[b]-buckets[a];})
+          .filter(function(k){return buckets[k]/n>0.04;}).slice(0,4);
+        if(meta.height>meta.width*1.6) meta.concepts.push('portrait framing');
+        if(meta.edgeDensity>0.16) meta.concepts.push('fine detail');
+        if(meta.saturation>0.45) meta.concepts.push('vivid colour');
+        if(meta.brightness<0.32) meta.concepts.push('low light');
+        if(meta.brightness>0.62) meta.concepts.push('bright scene');
+      }catch(e){}
+      resolve(meta);
+    };
+    el.onerror=function(){ resolve(meta); };
+    el.src=src;
+  });
+}
 async function runVisionAnalysis(text, analysis, reflexData, imgs) {
-  var n=(imgs&&imgs.length)||1;
-  msgs().push({role:'autumn',text:(n===1?'I can see an image is attached, but image analysis is not available here — Autumn runs on her own LEATR engine.':'I can see '+n+' images are attached. Image analysis is not available here — Autumn runs on her own LEATR engine.'),ts:new Date().toISOString(),id:'vis-'+Date.now(),grammarMeta:'Vision · unavailable',brpnMeta:'',contextType:'VISION',media:{videos:[],images:[],links:[],sources:[]}});
+  var items=[];
+  for(var i=0;i<(imgs||[]).length;i++){ items.push(await _autumnAnalyzeImage(imgs[i])); }
+  if(!items.length) items=[{kind:'image',colors:[],concepts:[]}];
+  // Lean on Ergo/HF + reference sources for concept determination.
+  var research=[];
+  try{
+    var ac=window.AutumnConnectors;
+    if(ac&&typeof ac.connectErgo==='function'){
+      var c=await Promise.race([ac.connectErgo(),
+        new Promise(function(r){setTimeout(function(){r(null);},6000);})]);
+      if(c&&c.ok) research=[{type:'ergo',payload:{result:{entries:[],manifest:c.result,consulted:'public-manifest'}}}];
+    }
+  }catch(e){}
+  var reply=null;
+  try{
+    if(window.AutumnConnectors&&window.AutumnConnectors.composeAttachmentReply){
+      reply=window.AutumnConnectors.composeAttachmentReply({items:items},text,research);
+    }
+  }catch(e){}
+  if(!reply) reply='Thank you for showing me that — I have taken in its colours and composition, and I will remember it as reference. What would you like to talk about in it?';
+  // Condense concepts into native learned index + journal.
+  try{
+    if(window.Shell64Learn&&typeof window.Shell64Learn.learnSource==='function'){
+      window.Shell64Learn.learnSource({type:'media',payload:{concepts:items.map(function(m){return (m.concepts||[]).join(' ')+' '+(m.colors||[]).join(' ');}).join(' '),items:items}});
+    }
+    if(window.AutumnJournal&&typeof window.AutumnJournal.observe==='function'){
+      window.AutumnJournal.observe('attachment concepts: '+items.map(function(m){return (m.concepts||[]).concat(m.colors||[]).join(', ');}).join(' | '),{topic:'media',source:'attachment'});
+    }
+  }catch(e){}
+  msgs().push({role:'autumn',text:reply,ts:new Date().toISOString(),id:'vis-'+Date.now(),grammarMeta:'',brpnMeta:'',contextType:'VISION',media:{videos:[],images:[],links:[],sources:[]}});
   S.pendingImages=[]; S.pendingImage=null;
   renderMessages(); autoReadLastResponse(); saveState();
 }
@@ -11651,6 +11740,8 @@ I’m running fully on my own LEATR v2 neural network — everything works nativ
         grammarMeta = ''; brpnMeta = ''; _intentRouted = true;
       } else if (_intent.kind === 'followup' ||
                  _intent.kind === 'definition' ||
+                 _intent.kind === 'instruction' ||
+                 _intent.kind === 'conversation' ||
                  _intent.kind === 'greeting') {
         fullReply = _ac.composeErgoReply({ prompt: text });
         grammarMeta = ''; brpnMeta = ''; _intentRouted = true;
@@ -11668,8 +11759,7 @@ I’m running fully on my own LEATR v2 neural network — everything works nativ
         }
       } else if (/may refer to:|disambiguation/i.test(fullReply) &&
                  _intent.kind !== 'definition') {
-        fullReply = 'I hear you. Tell me a little more, and we ' +
-          'will work it through together.';
+        fullReply = _ac.composeErgoReply({ prompt: text });
         _intentRouted = true;
       }
     }
@@ -26855,15 +26945,15 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
 </script>
 
 
-<script src="js/mist-module.js?v=20270101p"></script>
-<script src="js/ash-star-archive.js?v=20270101p"></script>
-<script src="js/ash-shard-module.js?v=20270101p"></script>
+<script src="js/mist-module.js?v=20270101q"></script>
+<script src="js/ash-star-archive.js?v=20270101q"></script>
+<script src="js/ash-shard-module.js?v=20270101q"></script>
 <!-- Shell 64 x-ray activity node in the real-time scene (t1622u) -->
-<script src="js/vendor/three-r128-GLTFLoader.js?v=20270101p"></script>
-<script src="js/vendor/three-r128-meshopt_decoder.js?v=20270101p"></script>
-<script src="js/shell64-node-module.js?v=20270101p"></script>
-<script src="js/reflex-map-module.js?v=20270101p"></script>
-<script src="js/hud-tools-module.js?v=20270101p"></script>
+<script src="js/vendor/three-r128-GLTFLoader.js?v=20270101q"></script>
+<script src="js/vendor/three-r128-meshopt_decoder.js?v=20270101q"></script>
+<script src="js/shell64-node-module.js?v=20270101q"></script>
+<script src="js/reflex-map-module.js?v=20270101q"></script>
+<script src="js/hud-tools-module.js?v=20270101q"></script>
 
 <script>(function(){var s=document.createElement("script");s.src="https://raw.githubusercontent.com/DART-Skyboard/leatr-ash/main/scripts/sentience-journal.js";s.async=true;s.onerror=function(){console.warn("[Autumn] sentience-journal.js unavailable");};document.head.appendChild(s);})();</script>
 <script>
@@ -29172,18 +29262,18 @@ console.info('[MantisRadar] Controller ready. URL:', MR_URL);
 </script>
 <script src="./js/autumn-tts.js?v=20260828g"></script>
 
-<script src="js/leatr-loader.js?v=20270101p" defer></script>
-<script src="js/ash-radian.js?v=20270101p" defer></script>
-<script src="js/autumn-agents-chat.js?v=20270101p" defer></script>
-<script src="js/autumn-admin-agents.js?v=20270101p" defer></script>
-<script src="js/autumn-theme-art.js?v=20270101p" defer></script>
-<script src="js/autumn-minimal.js?v=20270101p" defer></script>
-<script src="js/autumn-call.js?v=20270101p" defer></script>
-<script src="js/autumn-vad.js?v=20270101p" defer></script>
-<script src="js/autumn-stack.js?v=20270101p" defer></script>
-<script src="js/autumn-latex.js?v=20270101p" defer></script>
-<script src="js/autumn-side-tabs.js?v=20270101p" defer></script>
-<script src="js/autumn-journal.js?v=20270101p" defer></script>
-<script src="js/autumn-admin-console.js?v=20270101p" defer></script>
+<script src="js/leatr-loader.js?v=20270101q" defer></script>
+<script src="js/ash-radian.js?v=20270101q" defer></script>
+<script src="js/autumn-agents-chat.js?v=20270101q" defer></script>
+<script src="js/autumn-admin-agents.js?v=20270101q" defer></script>
+<script src="js/autumn-theme-art.js?v=20270101q" defer></script>
+<script src="js/autumn-minimal.js?v=20270101q" defer></script>
+<script src="js/autumn-call.js?v=20270101q" defer></script>
+<script src="js/autumn-vad.js?v=20270101q" defer></script>
+<script src="js/autumn-stack.js?v=20270101q" defer></script>
+<script src="js/autumn-latex.js?v=20270101q" defer></script>
+<script src="js/autumn-side-tabs.js?v=20270101q" defer></script>
+<script src="js/autumn-journal.js?v=20270101q" defer></script>
+<script src="js/autumn-admin-console.js?v=20270101q" defer></script>
 </body>
 </html>
