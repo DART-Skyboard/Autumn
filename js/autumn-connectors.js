@@ -13,8 +13,16 @@
  *
  * Access model:
  *   - Guests: connector list, Ergo status, Transmute link, grammar
- *     requests. Account connectors need sign-in.
- *   - General signed-in users: + Ergo connect (fetch index.json manifest).
+ *     requests, and Ergo Connect — the Ergo bucket is public, so
+ *     connecting needs no Hugging Face login. Optional HF sign-in
+ *     (OAuth PKCE, configurable client_id) or a user-pasted HF token
+ *     enables private buckets / higher rate limits; the token is kept
+ *     only in this browser's localStorage, never committed or logged.
+ *   - Chat: when Ergo is connected and "Use Ergo in chat" is on, main
+ *     chat prompts route through Shell64Learn.operate() (allocate ->
+ *     Ergo decoded-index lookup -> grammatical compose -> learn).
+ *     That lookup is NOT transformer inference (no tokenizer/forward
+ *     pass/expert routing yet); replies are labelled as such.
  *   - ADMIN-ONLY: building/assembling Native Shell64 and handling the
  *     model file (Ergo header/range inspection). Admin =
  *     window._ghAuth.isAdmin === true, or _ghAuth.role === 'admin', or the
@@ -34,6 +42,18 @@
     'https://github.com/DART-Skyboard/shell64/tree/main/tools/transmute';
   var DEFAULT_ADMIN_USERNAME = 'dartsolarpunk';
   var STORAGE_KEY = 'autumn.ergo.shell64.manifest';
+  var HF_CONNECTION_KEY = 'autumn.hf.connection.v1';
+  var HF_TOKEN_KEY = 'autumn.hf.token.v1';
+  var ERGO_CHAT_KEY = 'autumn.ergo.chat.v1';
+  var HF_WHOAMI_URL = 'https://huggingface.co/api/whoami-v2';
+  var HF_AUTHORIZE_URL = 'https://huggingface.co/oauth/authorize';
+  var HF_TOKEN_URL = 'https://huggingface.co/oauth/token';
+  var HF_SCOPES = 'openid profile read-repos';
+  // Public OAuth client_id (safe to embed; PKCE, no secret). Default is
+  // a Client ID Metadata Document served by this site; override with
+  // window.AUTUMN_HF_CLIENT_ID if the owner registers an HF OAuth app
+  // at https://huggingface.co/settings/applications/new instead.
+  var DEFAULT_HF_CLIENT_ID = 'https://leatr.xyz/.well-known/oauth-cimd';
   var POLL_MS = 250;
   var POLL_TRIES = 40; // ~10s, then fall back to a fixed-position button.
 
@@ -151,6 +171,263 @@
     return null;
   }
 
+
+  /* ---------------- Hugging Face connection ----------------
+   * Three ways to connect, same Bearer code path afterwards:
+   *   public — no login; the Ergo bucket is public.
+   *   oauth  — "Sign in with Hugging Face" (authorization code + PKCE,
+   *            public client, no secret; needs a registered app or the
+   *            CIMD document at /.well-known/oauth-cimd).
+   *   token  — user pastes their own HF access token (ideally
+   *            fine-grained, read-only). Stored only in localStorage
+   *            on this device; never sent anywhere except
+   *            huggingface.co, never logged or committed.
+   */
+  function storage() {
+    try { return (global && global.localStorage) || null; }
+    catch (e) { return null; }
+  }
+  function readJson(key) {
+    var st = storage(); if (!st) return null;
+    try { var raw = st.getItem(key); return raw ? JSON.parse(raw) : null; }
+    catch (e) { return null; }
+  }
+  function writeJson(key, value) {
+    var st = storage(); if (!st) return false;
+    try {
+      if (value == null) st.removeItem(key);
+      else st.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (e) { return false; }
+  }
+  function hfToken() {
+    var st = storage(); if (!st) return null;
+    try { return st.getItem(HF_TOKEN_KEY) || null; } catch (e) { return null; }
+  }
+  function hfConnection() { return readJson(HF_CONNECTION_KEY); }
+  function hfStatus() {
+    var conn = hfConnection();
+    var ergo = ergoStatus();
+    return {
+      connected: ergo.connected,
+      method: conn ? conn.method : (ergo.connected ? 'public' : null),
+      username: conn ? (conn.username || null) : null,
+      connectedAt: conn ? (conn.connectedAt || null) : null,
+      hasToken: !!hfToken(),
+      loginRequired: false,
+      chatEnabled: ergoChatEnabled(),
+      status: ergo.connected
+        ? ('connected' + (conn && conn.username
+            ? ' as ' + conn.username : ' (public, no HF login)') +
+           ' — ' + ergo.status)
+        : 'not connected'
+    };
+  }
+  function setHfConnection(method, username, expiresAt) {
+    writeJson(HF_CONNECTION_KEY, {
+      method: method, username: username || null,
+      connectedAt: new Date().toISOString(),
+      expiresAt: expiresAt || null
+    });
+  }
+  // Authorization only ever goes to huggingface.co itself; the signed
+  // CDN redirect target does not need (and must not get) the token.
+  function authHeaders(url, headers) {
+    var out = {};
+    Object.keys(headers || {}).forEach(function (k) { out[k] = headers[k]; });
+    var token = hfToken();
+    if (token && /^https:\/\/huggingface\.co\//.test(String(url))) {
+      out.Authorization = 'Bearer ' + token;
+    }
+    return out;
+  }
+  function authedFetch(url, init) {
+    var doFetch = fetchFn();
+    if (!doFetch) return Promise.reject(new Error('fetch() is not available here.'));
+    init = init || {};
+    init.headers = authHeaders(url, init.headers);
+    return doFetch(url, init);
+  }
+  function hfWhoami(token) {
+    var doFetch = fetchFn();
+    if (!doFetch) return Promise.reject(new Error('fetch() is not available here.'));
+    return doFetch(HF_WHOAMI_URL, {
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }
+    }).then(function (res) {
+      if (!res.ok) throw new Error('Hugging Face whoami HTTP ' + res.status);
+      return res.json();
+    }).then(function (me) {
+      return { username: me.name || me.preferred_username || null, raw: me };
+    });
+  }
+  function connectHuggingFaceToken(token) {
+    token = String(token || '').trim();
+    if (!token) {
+      return Promise.resolve({ ok: false, action: 'connector.hf.connect',
+        error: 'token-required',
+        message: 'Paste a Hugging Face access token, or use Connect ' +
+          '(public, no login) / Sign in with Hugging Face.' });
+    }
+    return hfWhoami(token).then(function (me) {
+      var st = storage();
+      if (st) { try { st.setItem(HF_TOKEN_KEY, token); } catch (e) {} }
+      setHfConnection('token', me.username);
+      return connectErgo().then(function (r) {
+        r.huggingFace = hfStatus();
+        return r;
+      });
+    }).catch(function (err) {
+      return { ok: false, action: 'connector.hf.connect',
+        error: 'hf-auth-failed',
+        message: 'Hugging Face rejected that token: ' +
+          String((err && err.message) || err) };
+    });
+  }
+  function disconnectHuggingFace() {
+    var st = storage();
+    if (st) {
+      try {
+        st.removeItem(HF_TOKEN_KEY);
+        st.removeItem(HF_CONNECTION_KEY);
+        st.removeItem(STORAGE_KEY);
+      } catch (e) {}
+    }
+    ergoManifest = null; ergoFetchedAt = null;
+    return { ok: true, action: 'connector.hf.disconnect',
+      result: hfStatus() };
+  }
+
+  /* OAuth PKCE (public client). client_id is public; no secret ships. */
+  function hfClientId() {
+    var configured = global && global.AUTUMN_HF_CLIENT_ID;
+    return (typeof configured === 'string' && configured)
+      ? configured : DEFAULT_HF_CLIENT_ID;
+  }
+  function hfRedirectUri() {
+    var loc = global && global.location;
+    if (loc && loc.origin) return loc.origin + (loc.pathname || '/');
+    return 'https://leatr.xyz/';
+  }
+  function buildHfOAuthUrl(opts) {
+    opts = opts || {};
+    var params = [
+      ['client_id', opts.clientId || hfClientId()],
+      ['redirect_uri', opts.redirectUri || hfRedirectUri()],
+      ['response_type', 'code'],
+      ['scope', opts.scope || HF_SCOPES],
+      ['state', opts.state || ''],
+      ['code_challenge', opts.codeChallenge || ''],
+      ['code_challenge_method', 'S256']
+    ];
+    return HF_AUTHORIZE_URL + '?' + params.map(function (kv) {
+      return encodeURIComponent(kv[0]) + '=' + encodeURIComponent(kv[1]);
+    }).join('&');
+  }
+  function base64Url(bytes) {
+    var bin = '';
+    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_')
+      .replace(/=+$/, '');
+  }
+  function randomString(n) {
+    var arr = new Uint8Array(n || 32);
+    (global.crypto || crypto).getRandomValues(arr);
+    return base64Url(arr);
+  }
+  function pkceChallenge(verifier) {
+    var subtle = global.crypto && global.crypto.subtle;
+    if (!subtle) return Promise.reject(new Error(
+      'WebCrypto unavailable; use a token or public Connect instead.'));
+    return subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+      .then(function (buf) { return base64Url(new Uint8Array(buf)); });
+  }
+  function startHfOAuth() {
+    var verifier, state;
+    try { verifier = randomString(32); state = randomString(16); }
+    catch (e) {
+      return Promise.resolve({ ok: false, action: 'connector.hf.oauth',
+        error: 'crypto-unavailable', message: String(e && e.message || e) });
+    }
+    return pkceChallenge(verifier).then(function (challenge) {
+      try {
+        global.sessionStorage.setItem('autumn.hf.oauth.v1',
+          JSON.stringify({ verifier: verifier, state: state }));
+      } catch (e) {}
+      var url = buildHfOAuthUrl({ state: state, codeChallenge: challenge });
+      if (global.location) global.location.href = url;
+      return { ok: true, action: 'connector.hf.oauth', result: { url: url } };
+    }).catch(function (err) {
+      return { ok: false, action: 'connector.hf.oauth',
+        error: 'oauth-start-failed',
+        message: String((err && err.message) || err) };
+    });
+  }
+  // On page load after the HF redirect (?code=...&state=...): exchange
+  // the code (PKCE verifier from sessionStorage), whoami, connect Ergo.
+  function handleHfOAuthRedirect(search) {
+    var loc = global && global.location;
+    var query = search != null ? String(search)
+      : (loc ? String(loc.search || '') : '');
+    var params = {};
+    query.replace(/^\?/, '').split('&').forEach(function (pair) {
+      if (!pair) return;
+      var i = pair.indexOf('=');
+      params[decodeURIComponent(pair.slice(0, i))] =
+        decodeURIComponent(pair.slice(i + 1).replace(/\+/g, ' '));
+    });
+    if (!params.code) return Promise.resolve(null);
+    var saved = null;
+    try {
+      saved = JSON.parse(global.sessionStorage.getItem('autumn.hf.oauth.v1') || 'null');
+      global.sessionStorage.removeItem('autumn.hf.oauth.v1');
+    } catch (e) {}
+    if (!saved || saved.state !== params.state) {
+      return Promise.resolve({ ok: false, action: 'connector.hf.oauth',
+        error: 'state-mismatch',
+        message: 'Hugging Face sign-in state mismatch; try again.' });
+    }
+    var doFetch = fetchFn();
+    var body = [
+      ['grant_type', 'authorization_code'], ['code', params.code],
+      ['client_id', hfClientId()], ['redirect_uri', hfRedirectUri()],
+      ['code_verifier', saved.verifier]
+    ].map(function (kv) {
+      return encodeURIComponent(kv[0]) + '=' + encodeURIComponent(kv[1]);
+    }).join('&');
+    return doFetch(HF_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded',
+                 Accept: 'application/json' },
+      body: body
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HF token endpoint HTTP ' + res.status);
+      return res.json();
+    }).then(function (tok) {
+      if (!tok.access_token) throw new Error('HF returned no access_token');
+      var st = storage();
+      if (st) { try { st.setItem(HF_TOKEN_KEY, tok.access_token); } catch (e) {} }
+      return hfWhoami(tok.access_token).then(function (me) {
+        setHfConnection('oauth', me.username,
+          tok.expires_in ? Date.now() + tok.expires_in * 1000 : null);
+        return connectErgo();
+      });
+    }).then(function (r) {
+      // Clean ?code=&state= out of the address bar.
+      try {
+        if (global.history && global.history.replaceState && loc) {
+          global.history.replaceState(null, '', loc.pathname || '/');
+        }
+      } catch (e) {}
+      if (r) r.huggingFace = hfStatus();
+      return r;
+    }).catch(function (err) {
+      return { ok: false, action: 'connector.hf.oauth',
+        error: 'oauth-exchange-failed',
+        message: String((err && err.message) || err) +
+          ' — public Connect and token entry still work.' };
+    });
+  }
+
   /*
    * Connect = fetch shell64/index.json and keep the manifest (memory +
    * localStorage). Signed-in users only. This does NOT download the model:
@@ -160,21 +437,16 @@
    * Full in-browser inference is still out of scope.
    */
   function connectErgo() {
-    if (!isSignedIn()) {
-      return Promise.resolve({
-        ok: false, action: 'connector.ergo.connect',
-        error: 'sign-in-required',
-        message: 'guest — sign in to enable account connectors'
-      });
-    }
-    var doFetch = fetchFn();
-    if (!doFetch) {
+    // Public bucket: no HF login and no Autumn sign-in required. If the
+    // user connected HF (OAuth/token), the Bearer token rides along for
+    // private buckets / rate limits.
+    if (!fetchFn()) {
       return Promise.resolve({
         ok: false, action: 'connector.ergo.connect',
         error: 'fetch-unavailable', message: 'fetch() is not available here.'
       });
     }
-    return doFetch(ERGO_INDEX_URL, { headers: { Accept: 'application/json' } })
+    return authedFetch(ERGO_INDEX_URL, { headers: { Accept: 'application/json' } })
       .then(function (res) {
         if (!res.ok) throw new Error('index.json HTTP ' + res.status);
         return res.json();
@@ -187,6 +459,7 @@
             global.localStorage.setItem(STORAGE_KEY, JSON.stringify(manifest));
           }
         } catch (e) { /* manifest may exceed storage quota; memory copy kept */ }
+        if (!hfConnection()) setHfConnection(hfToken() ? 'token' : 'public', null);
         var summary = fixSummary(summarizeManifest(manifest), manifest);
         return {
           ok: true, action: 'connector.ergo.connect',
@@ -246,7 +519,7 @@
             Object.keys(ergoManifest || {}).join(', ')
         };
       }
-      return doFetch(url, { headers: { Range: 'bytes=0-' + (n - 1) } })
+      return authedFetch(url, { headers: { Range: 'bytes=0-' + (n - 1) } })
         .then(function (res) {
           return res.arrayBuffer().then(function (buf) {
             var bytes = new Uint8Array(buf);
@@ -327,7 +600,7 @@
       }
       var client = decoder.createErgoClient({
         baseUrl: ERGO_RESOLVE_BASE,
-        fetchImpl: fetchFn() || undefined
+        fetchImpl: function (url, init) { return authedFetch(url, init); }
       });
       return client.converse(allocation, {
         shardPath: shardPath,
@@ -383,6 +656,140 @@
         ? path.slice(ERGO_RESOLVE_BASE.length) : path;
     }
     return String(path).replace(/^\/+/, '');
+  }
+
+
+  /* ---------------- Ergo in main chat ----------------
+   * When Ergo is connected, "Use Ergo in chat" is on, and the admin is
+   * signed in (model-file handling stays admin-only), main-chat prompts
+   * route: allocate (grammar) -> converseErgo decoded-index lookup ->
+   * grammatical compose -> Shell64Learn records the interaction.
+   * This is bounded lookup, NOT inference: no tokenizer, forward pass,
+   * or expert routing exists for .s64c yet, so replies report the
+   * actual decoded Ergo states the allocation points at, labelled.
+   */
+  function ergoChatEnabled() {
+    var v = readJson(ERGO_CHAT_KEY);
+    return v == null ? true : v.enabled !== false;
+  }
+  function setErgoChatEnabled(enabled) {
+    writeJson(ERGO_CHAT_KEY, { enabled: !!enabled });
+    return ergoChatEnabled();
+  }
+  function shouldRouteChat(text) {
+    return !!(text && String(text).trim() && ergoStatus().connected &&
+      ergoChatEnabled() && isAdmin());
+  }
+  function toolShellSummary(allocation) {
+    var seen = {}, out = [];
+    ((allocation && allocation.characters) || []).forEach(function (c) {
+      var key = c.tool + '/' + c.shell;
+      if (!seen[key]) { seen[key] = true; out.push(key); }
+    });
+    return out;
+  }
+  // Pure composer: grammatical reply from allocation + Ergo lookup.
+  function composeErgoReply(ctx) {
+    ctx = ctx || {};
+    var allocation = ctx.allocation || {};
+    var research = ctx.research || [];
+    var ergo = null;
+    research.forEach(function (r) {
+      if (r && r.type === 'ergo' && r.payload && r.payload.result) {
+        ergo = r.payload.result;
+      }
+    });
+    var sentence = (allocation.sentences || [])[0] || {};
+    var lines = [];
+    lines.push('◈ Ergo Shell64 (decoded index lookup — not inference)');
+    var grammarBits = [];
+    if (sentence.type) grammarBits.push(sentence.type + ' sentence');
+    if (sentence.subject) grammarBits.push('subject “' + sentence.subject + '”');
+    if (sentence.predicate) grammarBits.push('predicate “' + sentence.predicate + '”');
+    if (sentence.intent) grammarBits.push('intent ' + sentence.intent);
+    if (grammarBits.length) {
+      lines.push('Your prompt allocates as: ' + grammarBits.join(', ') + '.');
+    }
+    var ts = toolShellSummary(allocation);
+    if (ts.length) {
+      lines.push('Tool/shell allocation: ' + ts.join(', ') + '.');
+    }
+    if (ergo && Array.isArray(ergo.entries) && ergo.entries.length) {
+      lines.push('Ergo states your allocation points at (' +
+        ergo.entries.length + ' tensor(s) from ' +
+        (ergo.shardPath || 'the connected shard') + '):');
+      ergo.entries.forEach(function (e) {
+        var sample = (e.sample || []).slice(0, 6).map(function (x) {
+          return x.text;
+        }).join(' ');
+        lines.push('• ' + e.tensor + ' [' + (e.tool || '?') + '/' +
+          (e.shell || '?') + (e.frp ? '/' + e.frp : '') + '] — ' +
+          e.statesDecoded + ' of ' + e.totalStates + ' states decoded' +
+          (sample ? '; first states: ' + sample : '') +
+          (e.illegalCount ? '; illegal: ' + e.illegalCount : ''));
+      });
+      if (ergo.bytesFetched != null) {
+        lines.push('Fetched ' + ergo.bytesFetched +
+          ' byte(s) by range request; the ~500GB model was not loaded whole.');
+      }
+    } else {
+      lines.push('Ergo lookup returned no decoded entries for this ' +
+        'allocation (connector may be unreachable or the shard plan ' +
+        'was empty).');
+    }
+    lines.push('Source: Ergo Shell64 on Hugging Face via the shell64 ' +
+      'socket; this interaction was condensed into the native index. ' +
+      'Ergo cannot generate text yet — that needs a tokenizer, forward ' +
+      'pass, and expert routing over the .s64c states.');
+    return lines.join('\n');
+  }
+  function handleChatPrompt(text, options) {
+    options = options || {};
+    if (!shouldRouteChat(text) && !options.force) {
+      return Promise.resolve({ ok: false, routed: false,
+        action: 'connector.ergo.chat',
+        error: ergoStatus().connected ? 'chat-routing-off-or-not-admin'
+                                      : 'ergo-not-connected',
+        message: 'Ergo chat routing is off (not connected, toggle off, ' +
+          'or not admin); existing Autumn chat handles this prompt.' });
+    }
+    var learn = global && global.Shell64Learn;
+    var bounds = {
+      maxTensors: options.maxTensors || 2,
+      maxStatesPerTensor: options.maxStatesPerTensor || 256,
+      sampleStates: options.sampleStates || 8
+    };
+    if (learn && typeof learn.operate === 'function') {
+      return learn.operate(String(text), Object.assign({}, bounds, {
+        research: function (allocation) {
+          return converseErgo(allocation, bounds).then(function (r) {
+            return (r && r.ok) ? [{ type: 'ergo', payload: r }] : [];
+          });
+        },
+        respond: function (ctx) { return composeErgoReply(ctx); }
+      })).then(function (r) {
+        return { ok: !!(r && r.ok), routed: true,
+          action: 'connector.ergo.chat',
+          text: r && r.result ? r.result.response : null,
+          result: r && r.result ? r.result : null,
+          message: r && !r.ok ? r.message : undefined };
+      });
+    }
+    // No learning module: allocate + lookup + compose directly.
+    var grammar = global && global.AutumnGrammarReference;
+    if (!grammar || typeof grammar.allocate !== 'function') {
+      return Promise.resolve({ ok: false, routed: true,
+        action: 'connector.ergo.chat', error: 'grammar-unavailable',
+        message: 'AutumnGrammarReference is not loaded.' });
+    }
+    var allocation = grammar.allocate(String(text));
+    return converseErgo(allocation, bounds).then(function (r) {
+      var research = (r && r.ok) ? [{ type: 'ergo', payload: r }] : [];
+      return { ok: true, routed: true, action: 'connector.ergo.chat',
+        text: composeErgoReply({ prompt: text, allocation: allocation,
+          research: research }),
+        result: { allocation: allocation, research: research } };
+    });
   }
 
   /* ---------------- Native Shell64 (Ash Tree) ---------------- */
@@ -466,7 +873,7 @@
   function list() {
     var a = authState();
     return [
-      Object.assign(ergoStatus(), { access: 'signed-in',
+      Object.assign(ergoStatus(), { access: 'public', huggingFace: hfStatus(),
         inspectAccess: 'admin' }),
       { id: 'transmute', name: 'Transmute converter', access: 'guest',
         url: TRANSMUTE_URL, status: 'link',
@@ -493,6 +900,18 @@
     list: list,
     ergoStatus: ergoStatus,
     connectErgo: connectErgo,
+    hfStatus: hfStatus,
+    connectHuggingFaceToken: connectHuggingFaceToken,
+    disconnectHuggingFace: disconnectHuggingFace,
+    startHfOAuth: startHfOAuth,
+    handleHfOAuthRedirect: handleHfOAuthRedirect,
+    buildHfOAuthUrl: buildHfOAuthUrl,
+    hfClientId: hfClientId,
+    ergoChatEnabled: ergoChatEnabled,
+    setErgoChatEnabled: setErgoChatEnabled,
+    shouldRouteChat: shouldRouteChat,
+    composeErgoReply: composeErgoReply,
+    handleChatPrompt: handleChatPrompt,
     inspectErgoHeader: inspectErgoHeader,
     converseErgo: converseErgo,
     ergoDecoderLoaded: function () { return !!ergoDecoder(); },
@@ -642,8 +1061,9 @@
       return btn;
     }
 
-    /* (a) Ergo Shell64 */
+    /* (a) Ergo Shell64 + Hugging Face connection */
     var ergo = ergoStatus();
+    var hf = hfStatus();
     panel.appendChild(el('h4', null, 'Ergo Shell64 — model source'));
     var ergoLink = el('a', null, ERGO_BUCKET_URL);
     ergoLink.href = ERGO_BUCKET_URL;
@@ -651,21 +1071,66 @@
     ergoLink.rel = 'noopener noreferrer';
     panel.appendChild(ergoLink);
     panel.appendChild(el('div', 'ac-status', 'Status: ' + ergo.status));
+    panel.appendChild(el('div', 'ac-status',
+      'Hugging Face: ' + hf.status));
     panel.appendChild(el('p', 'ac-note',
-      'Connect fetches shell64/index.json (complete / shards_done / ' +
-      'shards_total) and stores the manifest. The ~500GB model cannot ' +
-      'load whole; with js/shell64-decoder.js loaded, the admin can ' +
-      'range-fetch shard headers and decoded index entries ' +
-      '(converseErgo) on demand.'));
-    panel.appendChild(actionButton('Connect', a.signedIn,
-      'Sign in to enable account connectors',
+      'Connect needs no login — the Ergo bucket is public. Optional: ' +
+      'sign in with Hugging Face or paste your own HF token (kept only ' +
+      'in this browser) for private buckets / rate limits. Once ' +
+      'connected, type in the main “Ask Autumn…” chat and your prompt ' +
+      'allocates through the grammar reference, looks up decoded Ergo ' +
+      'shell64 states on Hugging Face, and trains the native index. ' +
+      'That is decoded-index lookup, not inference: Ergo cannot ' +
+      'generate text yet (no tokenizer / forward pass / expert routing).'));
+    panel.appendChild(actionButton(
+      ergo.connected ? 'Reconnect (public)' : 'Connect', true, '',
       function () { return connectErgo(); }));
+    panel.appendChild(actionButton('Sign in with Hugging Face', true, '',
+      function () { return startHfOAuth(); }));
+    if (hf.connected || hf.hasToken) {
+      panel.appendChild(actionButton('Disconnect', true, '',
+        function () { return disconnectHuggingFace(); }));
+    }
+    var tokenRow = el('div');
+    var tokenInput = el('input');
+    tokenInput.type = 'password';
+    tokenInput.placeholder = 'hf_… token (optional)';
+    tokenInput.setAttribute('aria-label', 'Hugging Face access token');
+    tokenInput.style.cssText = 'width:calc(100% - 150px);padding:6px 8px;' +
+      'border-radius:7px;border:1px solid var(--aut-ui-border-soft,' +
+      'var(--border,rgba(0,255,204,.2)));background:var(--aut-ui-input,' +
+      'rgba(255,255,255,.06));color:inherit';
+    var tokenBtn = el('button', null, 'Connect with token');
+    tokenBtn.type = 'button';
+    tokenBtn.addEventListener('click', function () {
+      tokenBtn.disabled = true;
+      connectHuggingFaceToken(tokenInput.value).then(function (r) {
+        tokenInput.value = '';
+        showResult(out, r); renderPanel(panel);
+        panel.appendChild(out); showResult(out, r);
+      });
+    });
+    tokenRow.appendChild(tokenInput);
+    tokenRow.appendChild(tokenBtn);
+    panel.appendChild(tokenRow);
+    var chatToggleRow = el('label', 'ac-status');
+    chatToggleRow.style.cssText = 'display:block;margin-top:8px;cursor:pointer';
+    var chatToggle = el('input');
+    chatToggle.type = 'checkbox';
+    chatToggle.checked = ergoChatEnabled();
+    chatToggle.addEventListener('change', function () {
+      setErgoChatEnabled(chatToggle.checked);
+    });
+    chatToggleRow.appendChild(chatToggle);
+    chatToggleRow.appendChild(document.createTextNode(
+      ' Use Ergo in main chat (admin; decoded-index lookup)'));
+    panel.appendChild(chatToggleRow);
     panel.appendChild(actionButton('Inspect header (admin)', a.isAdmin,
       'Admin-only: handling the model file is restricted to ' + a.adminUsername,
       function () { return inspectErgoHeader(); }));
     if (!a.isAdmin) {
       panel.appendChild(el('div', 'ac-note',
-        'Model-file handling (header inspection) is admin-only (' +
+        'Model-file handling and Ergo chat lookup are admin-only (' +
         a.adminUsername + ').'));
     }
 
@@ -818,13 +1283,108 @@
     mounted = true;
   }
 
+
+  /* Main-chat interception: capture-phase, only when Ergo routing is
+   * on; otherwise the existing handleSend path is untouched. */
+  var chatBusy = false;
+  function pushChat(role, text, contextType) {
+    try {
+      if (typeof global.msgs === 'function') {
+        var msg = { role: role, id: (role === 'user' ? 'u-' : 'ergo-') +
+          Date.now(), text: text, ts: new Date().toISOString() };
+        if (contextType) msg.contextType = contextType;
+        global.msgs().push(msg);
+        if (typeof global.saveState === 'function') global.saveState();
+        if (typeof global.renderMessages === 'function') {
+          global.renderMessages();
+        }
+        if (typeof global.updateFooter === 'function') global.updateFooter();
+        return true;
+      }
+    } catch (e) { /* fall through to DOM append */ }
+    var scroll = document.getElementById('chat-scroll');
+    if (!scroll) return false;
+    var div = el('div', 'msg ' + (role === 'user' ? 'user' : 'autumn'));
+    var bubble = el('div', 'bubble');
+    bubble.textContent = text;
+    div.appendChild(bubble);
+    scroll.appendChild(div);
+    scroll.scrollTop = scroll.scrollHeight;
+    return true;
+  }
+  function runErgoChat(input) {
+    var text = input.value.trim();
+    if (!text || chatBusy) return;
+    chatBusy = true;
+    input.value = '';
+    pushChat('user', text);
+    var scroll = document.getElementById('chat-scroll');
+    var typing = null;
+    if (scroll) {
+      typing = el('div', 'typing');
+      typing.id = 'ergo-typing';
+      typing.textContent = '◈ Ergo shell64 lookup…';
+      scroll.appendChild(typing);
+      scroll.scrollTop = scroll.scrollHeight;
+    }
+    handleChatPrompt(text).then(function (r) {
+      if (typing) typing.remove();
+      pushChat('autumn', (r && r.text) ||
+        ('Ergo lookup failed: ' + ((r && r.message) || 'unknown error')),
+        'ERGO SHELL64');
+      if (typeof global.autoReadLastResponse === 'function') {
+        try { global.autoReadLastResponse(); } catch (e) {}
+      }
+    }).catch(function (err) {
+      if (typing) typing.remove();
+      pushChat('autumn', 'Ergo lookup failed: ' +
+        String((err && err.message) || err), 'ERGO SHELL64');
+    }).then(function () { chatBusy = false; });
+  }
+  function installChatIntercept() {
+    if (typeof document === 'undefined') return false;
+    var input = document.getElementById('chat-input');
+    var sendBtn = document.getElementById('send-btn');
+    if (!input || input.__ergoChat) return !!input;
+    input.__ergoChat = true;
+    function maybeIntercept(ev) {
+      var pending = global.S && global.S.pendingImages;
+      if (pending && pending.length) return; // attachments: normal path
+      if (!shouldRouteChat(input.value)) return; // normal Autumn chat
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+      runErgoChat(input);
+    }
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' && !ev.shiftKey) maybeIntercept(ev);
+    }, true);
+    if (sendBtn) sendBtn.addEventListener('click', maybeIntercept, true);
+    return true;
+  }
+
   function autoMount() {
     if (typeof document === 'undefined') return;          // Node: pure logic
     if (global && global.AUTUMN_CONNECTORS === false) return; // off-switch
+    // Complete a Hugging Face OAuth redirect if we just came back.
+    handleHfOAuthRedirect().then(function (r) {
+      if (r && global.console) {
+        console.log('[AutumnConnectors] Hugging Face sign-in:',
+          r.ok ? 'connected' : (r.message || r.error));
+      }
+    });
+    var chatTries = 0;
+    var chatPoll = setInterval(function () {
+      chatTries++;
+      if (installChatIntercept() || chatTries >= POLL_TRIES) {
+        clearInterval(chatPoll);
+      }
+    }, POLL_MS);
     var tries = 0;
     (function poll() {
       if (global && global.AUTUMN_CONNECTORS === false) return;
-      if (document.body && mount()) return;
+      installChatIntercept();
+      if (document.body && mount()) { installChatIntercept(); return; }
       tries++;
       if (tries >= POLL_TRIES) { mountFixed(); return; }
       setTimeout(poll, POLL_MS);

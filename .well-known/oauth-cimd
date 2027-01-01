@@ -1,0 +1,10 @@
+{
+  "client_id": "https://leatr.xyz/.well-known/oauth-cimd",
+  "client_name": "Autumn (LEATR)",
+  "client_uri": "https://leatr.xyz/",
+  "redirect_uris": ["https://leatr.xyz/"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none",
+  "scope": "openid profile read-repos"
+}

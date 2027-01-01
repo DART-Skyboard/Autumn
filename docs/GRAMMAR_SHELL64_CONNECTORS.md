@@ -259,3 +259,51 @@ Tests: `node tests/test-shell64-learn.js` (10 tests: condensation,
 dedupe/mean update, seed immutability + assemble, Ergo learning,
 adapters, consent, persistence, operate cycle, admin gating + stubbed
 sync, request routes).
+
+## Ergo connector flow — Connect, Hugging Face, main chat
+
+User flow: open **CONNECTORS** → **Connect** → close the panel → type a
+prompt in the main **“Ask Autumn…”** chat.
+
+- **Connect needs no login.** The Ergo bucket is public; Connect fetches
+  `shell64/index.json` and stores the manifest. Hugging Face login is
+  **optional** and only adds private-bucket access / rate limits:
+  - **Sign in with Hugging Face** — OAuth authorization-code + PKCE
+    public client (no secret in the page), scopes
+    `openid profile read-repos`. `client_id` defaults to the Client ID
+    Metadata Document at `https://leatr.xyz/.well-known/oauth-cimd`
+    (redirect URI `https://leatr.xyz/`); override with
+    `window.AUTUMN_HF_CLIENT_ID` if an HF OAuth app is registered at
+    https://huggingface.co/settings/applications/new instead. The
+    redirect (`?code=&state=`) is completed on page load and cleaned
+    from the address bar. **Unverified live:** HF CORS from the
+    leatr.xyz origin and whether `read-repos` covers private buckets —
+    if OAuth fails, public Connect and token entry still work.
+  - **Connect with token** — paste your own HF access token (ideally
+    fine-grained, read-only). Validated via `/api/whoami-v2`, stored
+    only in this browser's localStorage, sent only to huggingface.co,
+    never committed or logged. **Disconnect** clears token, connection,
+    and manifest on this device.
+- **Main chat routing.** While Ergo is connected, “Use Ergo in chat” is
+  on (panel toggle; `connector ergo chat on|off`, admin), and the admin
+  is signed in, chat prompts route through `Shell64Learn.operate()`:
+  grammar allocation → `converseErgo` decoded-index lookup (bounded:
+  2 tensors, 256 states/tensor) → grammatical reply composed from the
+  allocation + decoded Ergo states, labelled
+  “Ergo Shell64 (decoded index lookup — not inference)” → interaction
+  condensed into the native index. Not connected / toggle off /
+  non-admin / attachments: existing Autumn chat is unchanged.
+- **Honest boundary.** A chat prompt returns the actual decoded Ergo
+  states the allocation points at (tensor, tool/shell/FRP, sample
+  states, bytes fetched) — it does **not** generate text. Inference
+  frontier, precisely: a tokenizer mapping text ↔ Ergo token ids, a
+  forward pass (embeddings, attention, MoE expert routing, norms,
+  sampling) executing over decoded `.s64c` weights, and streaming
+  chunk decode fast enough to run it (ANS chunks fetch whole,
+  ~8–22 MB each). None of that exists yet; nothing here fakes it.
+
+Requests: `connector ergo connect` (guest, public), `connector hf
+status`, `connector hf disconnect`, `connector ergo chat on|off`
+(admin). Tests: `node tests/test-ergo-connect-chat.js` (7 tests:
+public/token/OAuth connect state machine, disconnect, chat gates,
+operate+learn end-to-end with stubbed Ergo, request routes).

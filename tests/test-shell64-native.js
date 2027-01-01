@@ -443,17 +443,12 @@ async function main() {
     }
   });
 
-  await test('guest cannot connect Ergo; signed-in user can reach connector', async () => {
+  await test('guest can connect Ergo publicly (no HF login); inspect stays admin', async () => {
     delete globalThis._ghAuth;
-    const guest = Requests.request('connector ergo connect');
-    assert.strictEqual(guest.ok, false);
-    assert.strictEqual(guest.error, 'sign-in-required');
-    const guestDirect = await Connectors.connectErgo();
-    assert.strictEqual(guestDirect.error, 'sign-in-required');
     const guestInspect = await Connectors.inspectErgoHeader();
     assert.strictEqual(guestInspect.error, 'admin-only');
 
-    // General signed-in user: connect is allowed (stub fetch, no network).
+    // Public bucket: connect needs no sign-in (stub fetch, no network).
     globalThis._ghAuth = { username: 'someone-else', loggedIn: true };
     const realFetch = globalThis.fetch;
     globalThis.fetch = async (url) => {

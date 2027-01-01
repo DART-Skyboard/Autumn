@@ -61,8 +61,14 @@
       description: 'ADMIN-ONLY. Assemble seeded chunks into a single shell64 index.' },
     { command: 'connector ergo status', access: 'guest',
       description: 'Ergo Shell64 connector status and last fetched manifest summary.' },
-    { command: 'connector ergo connect', access: 'signed-in',
-      description: 'Fetch the Ergo shell64 index.json manifest (complete/shards). Signed-in users.' },
+    { command: 'connector ergo connect', access: 'guest',
+      description: 'Connect Ergo Shell64: fetch the public bucket index.json manifest. No HF login required.' },
+    { command: 'connector hf status', access: 'guest',
+      description: 'Hugging Face connection status (public / OAuth / token; login optional).' },
+    { command: 'connector hf disconnect', access: 'guest',
+      description: 'Disconnect Hugging Face / Ergo and clear the stored token on this device.' },
+    { command: 'connector ergo chat on|off', access: 'admin',
+      description: 'ADMIN-ONLY. Route main-chat prompts to Ergo decoded-index lookup (not inference).' },
     { command: 'connector ergo inspect', access: 'admin',
       description: 'ADMIN-ONLY. Model-file handling: range-fetch the first bytes of the first Ergo shard.' },
     { command: 'model inspect', access: 'admin',
@@ -377,8 +383,38 @@
       });
     }
 
+    if (lower === 'connector hf status' || lower === 'hf status') {
+      var connHf = global && global.AutumnConnectors;
+      if (connHf && typeof connHf.hfStatus === 'function') {
+        return settle('connector.hf.status', connHf.hfStatus());
+      }
+      return fail('connector.hf.status', 'connector-unavailable',
+        'AutumnConnectors is not loaded (load js/autumn-connectors.js).');
+    }
+    if (lower === 'connector hf disconnect' || lower === 'hf disconnect' ||
+        lower === 'connector ergo disconnect') {
+      var connDc = global && global.AutumnConnectors;
+      if (connDc && typeof connDc.disconnectHuggingFace === 'function') {
+        return settle('connector.hf.disconnect',
+          connDc.disconnectHuggingFace());
+      }
+      return fail('connector.hf.disconnect', 'connector-unavailable',
+        'AutumnConnectors is not loaded (load js/autumn-connectors.js).');
+    }
+    if (/^(connector\s+)?ergo\s+chat\s+(on|off)$/.test(lower)) {
+      if (!isAdmin()) return adminOnly('connector.ergo.chat');
+      var connChat = global && global.AutumnConnectors;
+      if (!connChat || typeof connChat.setErgoChatEnabled !== 'function') {
+        return fail('connector.ergo.chat', 'connector-unavailable',
+          'AutumnConnectors is not loaded (load js/autumn-connectors.js).');
+      }
+      return ok('connector.ergo.chat', {
+        chatEnabled: connChat.setErgoChatEnabled(/on$/.test(lower)),
+        note: 'Main-chat prompts route to Ergo decoded-index lookup ' +
+          '(not inference) while Ergo is connected.'
+      });
+    }
     if (lower === 'connector ergo connect' || lower === 'ergo connect') {
-      if (!isSignedIn()) return signInRequired('connector.ergo.connect');
       var conn2 = global && global.AutumnConnectors;
       if (!conn2 || typeof conn2.connectErgo !== 'function') {
         return fail('connector.ergo.connect', 'connector-unavailable',
