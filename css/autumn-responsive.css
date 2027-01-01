@@ -1,0 +1,127 @@
+/* Autumn horizontal-overflow guard — loaded last of the app sheets.
+ * Root cause (2027-01-01 screenshot, split-screen tablet): the
+ * composer pill/input are flex items with min-width:auto, so they
+ * refuse to shrink below the input's intrinsic width; with the
+ * call button added beside the mic, plus+call+mic+send+pill
+ * exceeded the narrow chat column and ran off the right edge.
+ * Fix: every composer ancestor may shrink (min-width:0), the pill
+ * and input take flex:1 1 0, buttons stay fixed but compact on
+ * narrow widths, and fixed bars respect safe-area insets. */
+
+#main, #chat-region, #chat-scroll,
+#input-area, #input-bar, #input-tray, #img-preview-strip {
+  min-width: 0;
+  max-width: 100%;
+}
+#input-area {
+  width: 100%;
+  box-sizing: border-box;
+  padding-right: max(0px, env(safe-area-inset-right, 0px));
+  padding-left: max(0px, env(safe-area-inset-left, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+body.aut-minimal #input-area {
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+}
+#input-bar {
+  width: 100%;
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+}
+#input-pill {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+#input-pill #chat-input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+}
+#input-bar .plus-btn,
+#input-bar .action-btn,
+#input-pill .mic-btn {
+  flex: 0 0 auto;
+}
+#input-tray { flex-wrap: wrap; }
+#img-thumb-row { min-width: 0; }
+
+/* Chat content can never widen the column. */
+#chat-region .msg, #chat-region .bubble {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#chat-region pre, #chat-region table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+#footer-bar { min-width: 0; overflow: hidden; }
+.foot-left, .foot-right { min-width: 0; white-space: nowrap; }
+
+/* Fixed bars: viewport- and safe-area-aware, never off-screen. */
+#aut-call-bar {
+  box-sizing: border-box;
+  max-width: calc(100dvw - 16px
+    - env(safe-area-inset-left, 0px)
+    - env(safe-area-inset-right, 0px));
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.aut-call-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#aut-vad-transcript {
+  box-sizing: border-box;
+  max-width: calc(100dvw - 24px
+    - env(safe-area-inset-left, 0px)
+    - env(safe-area-inset-right, 0px));
+  overflow-wrap: anywhere;
+}
+body.aut-call-expanded #live-mode.open {
+  right: max(16px, env(safe-area-inset-right, 0px));
+  width: min(360px, calc(100dvw - 32px));
+  box-sizing: border-box;
+}
+#scroll-to-top, #scroll-to-bottom {
+  right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+/* Split-screen / small landscape: give the chat column room by
+ * trimming nav+stage minimums instead of overflowing. */
+@media (orientation: landscape) and (max-width: 1100px) {
+  html.layout-desktop {
+    --desk-nav-width: clamp(112px, 15vw, 180px);
+    --desk-stage-width: clamp(240px, 36vw, 400px);
+  }
+}
+
+/* Narrow widths: compact composer so every button stays reachable
+ * (plus, call, mic, send) even in a 240px chat column. */
+@media (max-width: 640px) {
+  #input-bar { gap: 6px; padding: 8px; }
+  body.aut-minimal #input-area { padding: 8px 8px max(10px, env(safe-area-inset-bottom, 0px)); }
+  body.aut-minimal #input-bar { padding: 0; }
+  #input-bar .plus-btn,
+  #input-pill .mic-btn { width: 36px; height: 36px; }
+  #input-bar .action-btn { width: 38px; height: 38px; }
+  #input-pill { padding-left: 10px; }
+  .aut-call-btn { width: 40px; height: 40px; }
+  #aut-call-bar { gap: 8px; padding: 6px 10px; }
+  body.aut-call-expanded #live-mode.open {
+    right: max(8px, env(safe-area-inset-right, 0px));
+    width: calc(100dvw - 16px);
+  }
+  .foot-right { display: none; }
+}
+@media (max-width: 380px) {
+  #input-bar { gap: 4px; }
+  #input-bar .plus-btn,
+  #input-pill .mic-btn { width: 32px; height: 32px; }
+  #input-bar .action-btn { width: 34px; height: 34px; }
+  .aut-call-timer { display: none; }
+}
