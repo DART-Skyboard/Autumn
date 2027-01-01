@@ -14449,7 +14449,7 @@ function _makePlasmaSpline(posA, posB, colorHex, resonance, isLocalSpline) {
 async function _pollAshNodes() {
   if(document.hidden) return; // background tabs don't need live presence
   // Heartbeat: write/refresh this tab's own session file via GAS proxy
-  var _hbPayload = { uid: _aut_uid, sid: _ashNodes._localUid, ts: Date.now(), type: 'presence', audioActive: !!window._audioPlaybackActive };
+  var _hbPayload = { uid: _aut_uid, sid: _ashNodes._localUid, ts: Date.now(), type: 'presence', platform: 'web', audioActive: !!window._audioPlaybackActive };
   if(_ashNodes._lastMistSolve && (Date.now() - _ashNodes._lastMistSolve.ts) < 30000) {
     _hbPayload.mistSolve = _ashNodes._lastMistSolve;
   }
@@ -14484,7 +14484,7 @@ async function _pollAshNodes() {
         sid: _ashNodes._localUid,
         uid: _aut_uid || _ashNodes._localUid,
         node: { x:0, y:0, z:0, shell:'Geological', color:'#00e5ff',
-                label: _aut_uid ? _aut_uid.slice(0,10) : 'guest', ts: Date.now() }
+                label: _aut_uid ? _aut_uid.slice(0,10) : 'guest', platform: 'web', ts: Date.now() }
       }),
       signal: AbortSignal.timeout(8000)
     }).catch(function(){});
@@ -14505,7 +14505,7 @@ async function _pollAshNodes() {
         if(nodesData && Array.isArray(nodesData.nodes) && nodesData.nodes.length > 0) {
           nodesData.nodes.forEach(function(n) {
             if(n && (n.sid || n.uid) && (n.sid || n.uid) !== _ashNodes._localUid) {
-              remoteSessions.push({ sid: n.sid, uid: n.uid, ts: n.ts || Date.now() });
+              remoteSessions.push({ sid: n.sid, uid: n.uid, ts: n.ts || Date.now(), platform: (n.node && n.node.platform) || n.platform || 'web' });
             }
           });
         }
@@ -14593,7 +14593,11 @@ async function _pollAshNodes() {
       if(age < STALE_MS) {
         var nodeId = s.sid || s.uid;
         if(nodeId !== _ashNodes._localUid) {
-          nodes.push({ uid: nodeId, deviceUid: s.uid||nodeId, ts: s.ts||Date.now(), isLocal: false });
+          nodes.push({ uid: nodeId, deviceUid: s.uid||nodeId, ts: s.ts||Date.now(), isLocal: false,
+            platform: s.platform || 'web',
+            relation: (s.uid === 'dartsolarpunk') ? 'admin'
+              : (!s.uid || /guest/i.test(s.uid)) ? 'guest'
+              : (window._autContacts && window._autContacts[s.uid]) ? 'friend' : 'stranger' });
         }
       }
       // ── MIST cross-browser reaction ──────────────────────────────
