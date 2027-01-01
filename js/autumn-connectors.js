@@ -828,6 +828,12 @@
     return Array.isArray(log) && log.length ? log : debugLogMemory;
   }
   // Conversational reply only: grammatical conversation, no log logic.
+  function stripLogLogic(text) {
+    if (typeof global.__autumnStripLogLogic === 'function') {
+      return global.__autumnStripLogLogic(text);
+    }
+    return text;
+  }
   function composeErgoReply(ctx) {
     ctx = ctx || {};
     var details = composeDebugDetails(ctx);
@@ -866,7 +872,7 @@
     if (ctx.debug === true || debugDetailsEnabled()) {
       lines.push('', details);
     }
-    return lines.join('\n');
+    return stripLogLogic(lines.join('\n'));
   }
   function composeDebugDetails(ctx) {
     ctx = ctx || {};
@@ -1338,6 +1344,7 @@
    * used ('hf' | 'system' | 'none'); onDone fires when the queue
    * drains (not when cancelled by barge-in). */
   function speakHighQuality(text, options) {
+    text = stripLogLogic(String(text || ''));
     options = options || {};
     var chunks = splitSpeechChunks(text);
     if (!chunks.length) return 'none';
