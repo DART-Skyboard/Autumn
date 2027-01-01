@@ -1084,12 +1084,11 @@
   };
 
   function _mistAutoHide(){
-    setTimeout(function(){
-      MIST.open=false;
-      var ov=document.getElementById('mist-overlay');
-      if(ov)ov.classList.remove('mist-open');
-      document.removeEventListener('click',_out,true);
-    },900);
+    // Closes IMMEDIATELY at completion as geometry sends out.
+    MIST.open=false;
+    var ov=document.getElementById('mist-overlay');
+    if(ov)ov.classList.remove('mist-open');
+    document.removeEventListener('click',_out,true);
   }
   window.mistSigmaSolve=function(){
     if(MIST.viewMode==='cube'){ mistCubeSigmaSolve(); _phaseSend(MIST.activeMaze); _mistAutoHide(); return; }
@@ -1101,7 +1100,7 @@
       MIST.sphereTarget=null; MIST.sphereActual=null; _stopAnim();
       _renderMaze(maze,sol);
       _ss('✓ PATH');
-      setTimeout(function(){_phaseSend(MIST.activeMaze);},260);
+      _phaseSend(MIST.activeMaze);
       _mistAutoHide();
     }
   };
@@ -1209,7 +1208,7 @@
     var wrap=document.getElementById('mist-canvas-wrap');if(wrap){wrap.classList.add('mist-solved');setTimeout(function(){wrap.classList.remove('mist-solved');},3500);}
     if(slot+1<=2){var nt=document.getElementById('mst-tab'+(slot+1));if(nt)nt.classList.remove('mst-locked');var ni=document.getElementById('mt-'+(slot+1));if(ni){ni.classList.remove('mi-locked');ni.classList.add('mi-ready');}}
     var ci=document.getElementById('mt-'+slot);if(ci)ci.classList.add('mi-active');
-    setTimeout(function(){MIST.open=false;var ov=document.getElementById('mist-overlay');if(ov)ov.classList.remove('mist-open');document.removeEventListener('click',_out,true);},2500);
+    MIST.open=false;var ov=document.getElementById('mist-overlay');if(ov)ov.classList.remove('mist-open');document.removeEventListener('click',_out,true);
     setTimeout(function(){_phaseSend(slot);},260);
   }
   function _ss(m){var el=document.getElementById('mist-status');if(el)el.textContent=m;}

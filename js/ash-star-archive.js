@@ -394,13 +394,11 @@
         toast.classList.add('show');
         setTimeout(function(){toast.classList.remove('show');},2600);
       }
-      // Auto-hide: scene stays open/processing, star visible travelling.
-      setTimeout(function(){
-        open=false;
-        var ov2=document.getElementById('astar-overlay');
-        if(ov2)ov2.classList.remove('astar-open');
-        document.removeEventListener('click',_out,true);
-      },900);
+      // Closes IMMEDIATELY as star geometry sends out.
+      open=false;
+      var ov2=document.getElementById('astar-overlay');
+      if(ov2)ov2.classList.remove('astar-open');
+      document.removeEventListener('click',_out,true);
     };
     var sab=document.getElementById('astar-save-all');
     if(sab) sab.onclick=function(e){ e.stopPropagation(); _saveAll(); };
