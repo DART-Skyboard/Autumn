@@ -620,7 +620,7 @@
    * denied / no-device) = transcript-only endpointing, never a
    * dead mic, and the reason is recorded for the UI. */
   var ANALYSER_LADDER = [
-    { audio: { echoCancellation: false, noiseSuppression: false,
+    { audio: { echoCancellation: true, noiseSuppression: true,
                autoGainControl: false } },
     { audio: true }
   ];
