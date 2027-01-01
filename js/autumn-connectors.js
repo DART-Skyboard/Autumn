@@ -840,6 +840,12 @@
   }
   // Conversational reply only: grammatical conversation, no log logic.
   function stripLogLogic(text) {
+    // Prescriptive closer killed at every exit, any source.
+    if (typeof text === 'string') {
+      text = text.replace(/\s*What should [^?.!]{1,60} become next\?/gi, '')
+        .replace(/\s*[^?.!]*\b(turns|opens|grows) through [^?.!]*answers with[^?.!]*[.!?]/gi, '')
+        .replace(/\s*[^?.!]*pairing is where the new shape starts\./gi, '');
+    }
     if (typeof global.__autumnStripLogLogic === 'function') {
       return global.__autumnStripLogLogic(text);
     }

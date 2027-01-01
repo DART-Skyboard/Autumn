@@ -8,11 +8,11 @@
 (function (global) {
   'use strict';
   var state = { scene: null, group: null, shells: [], pulses: [],
-    curves: [], wave: null, waveHist: new Array(96).fill(0.4),
-    cube: null, fps: 60, frames: 0, last: 0, quality: 2,
+    curves: [], wave: null, waveHist: new Array(48).fill(0.4),
+    cube: null, fps: 60, frames: 0, last: 0, quality: 2, frameMs: 16, skip: 0,
     converted: new WeakSet(), shellPulse: [0, 0, 0], t: 0 };
   var SHELL_COLORS = [0x00ffcc, 0x0088ff, 0xff4466];
-  var SHELL_RADII = [1.9, 1.4, 0.9];
+  var SHELL_RADII = [1.45, 1.08, 0.72]; // smaller orb: less fill-rate, less washout
 
   var FRAG = [
     'precision highp float;',
@@ -25,15 +25,19 @@
     ' float fres=pow(1.0-abs(dot(N,V)),2.2);',
     ' vec3 L=normalize(vec3(0.6,0.8,0.7));',
     // Subsurface wrap: light bleeds through the liquid body.
-    ' float wrap=pow(clamp((dot(N,L)+0.65)/1.65,0.0,1.0),2.0);',
-    ' float back=pow(clamp(dot(V,-L)*0.5+0.5,0.0,1.0),3.0);',
+    ' float wrap=pow(clamp((dot(N,L)+0.35)/1.35,0.0,1.0),2.4);',
+    ' float back=pow(clamp(dot(V,-L)*0.5+0.5,0.0,1.0),4.0);',
     ' float flow=0.5+0.5*sin((vWp.y*7.0+vWp.x*4.0)-uTime*(1.5+uFlow*3.0));',
     ' float band=pow(flow,6.0);',
     ' vec3 iri=irid(fres*0.7+vWp.y*0.12+uTime*0.02);',
-    ' vec3 col=uColor*(0.25+wrap*0.9) + uNeighbor*back*0.55',
-    '   + iri*fres*0.85 + uColor*band*(0.35+uEnergy*0.6);',
-    ' float a=uOpacity*(0.35+fres*0.85+wrap*0.25);',
-    ' gl_FragColor=vec4(col,clamp(a,0.0,0.96)); }'
+    ' vec3 col=uColor*(0.10+wrap*0.34) + uNeighbor*back*0.16',
+    '   + iri*fres*0.30 + uColor*band*(0.10+uEnergy*0.18);'
+    ,// ACES-ish tone map + saturation + highlight clamp: never blows to white
+    ' col=col*(2.51*col+0.03)/(col*(2.43*col+0.59)+0.14);'
+    ,' float lum=dot(col,vec3(0.299,0.587,0.114));'
+    ,' col=clamp(mix(vec3(lum),col,1.35),0.0,0.82);',
+    ' float a=uOpacity*(0.16+fres*0.42+wrap*0.10);',
+    ' gl_FragColor=vec4(col,clamp(a,0.0,0.55)); }'
   ].join('\n');
   var VERT = [
     'varying vec3 vN; varying vec3 vWp; varying vec2 vUv;',
@@ -48,8 +52,8 @@
   function liquidMat(color, opacity, neighbor, flow) {
     return new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true,
-      depthWrite: false, side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      depthWrite: false, side: THREE.FrontSide,
+      blending: THREE.NormalBlending,
       uniforms: {
         uTime: { value: 0 }, uEnergy: { value: 0.4 },
         uColor: { value: new THREE.Color(color) },
@@ -82,13 +86,13 @@
         var hex = m.color.getHex();
         if (obj.isLine || obj.isLineSegments || obj.isPoints) {
           var lm = new THREE.LineBasicMaterial({ color: hex,
-            transparent: true, opacity: Math.min(0.95,
-              (m.opacity != null ? m.opacity : 0.6) + 0.3),
-            blending: THREE.AdditiveBlending, depthWrite: false });
+            transparent: true, opacity: Math.min(0.42,
+              (m.opacity != null ? m.opacity : 0.6) * 0.55),
+            blending: THREE.NormalBlending, depthWrite: false });
           return lm;
         }
-        var op = m.wireframe ? 0.55
-          : Math.min(0.85, (m.opacity != null ? m.opacity : 0.7) + 0.15);
+        var op = m.wireframe ? 0.28
+          : Math.min(0.45, (m.opacity != null ? m.opacity : 0.7) * 0.55);
         return liquidFor(hex, op);
       });
       obj.material = Array.isArray(obj.material) ? out : out[0];
@@ -102,8 +106,8 @@
     // Each buoyancy shell = its own liquid orb layer.
     SHELL_RADII.forEach(function (r, i) {
       var mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(r, 40, 28),
-        liquidMat(SHELL_COLORS[i], 0.16 + i * 0.07,
+        new THREE.SphereGeometry(r, 24, 16),
+        liquidMat(SHELL_COLORS[i], 0.10 + i * 0.04,
           SHELL_COLORS[(i + 1) % 3], 0.3 + i * 0.25));
       mesh.name = 'liquid-shell-' + i;
       mesh.renderOrder = 1;
@@ -111,14 +115,14 @@
       state.shells.push(mesh);
     });
     // Session cube: transparent liquid cube around the maze core.
-    state.cube = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 1.15),
-      liquidMat(0x66e0ff, 0.20, 0xffd959, 0.8));
+    state.cube = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9),
+      liquidMat(0x66e0ff, 0.12, 0xffd959, 0.8));
     state.cube.name = 'liquid-session-cube';
     group.add(state.cube);
     // Signal curves between shell layers + travelling pulses:
     // shells exchange energy, modules signal along the network.
-    for (var c = 0; c < 12; c++) {
-      var a = (c / 12) * Math.PI * 2;
+    for (var c = 0; c < 6; c++) {
+      var a = (c / 6) * Math.PI * 2;
       var pts = [];
       for (var s = 0; s <= 4; s++) {
         var rr = 0.9 + s * 0.25;
@@ -128,23 +132,23 @@
       }
       var curve = new THREE.CatmullRomCurve3(pts);
       var tube = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 32, 0.008, 5, false),
-        liquidFor(SHELL_COLORS[c % 3], 0.8));
+        new THREE.TubeGeometry(curve, 16, 0.008, 4, false),
+        liquidFor(SHELL_COLORS[c % 3], 0.45));
       group.add(tube);
       state.curves.push(curve);
       var pulse = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8),
-        liquidFor(SHELL_COLORS[(c + 1) % 3], 0.95));
+        liquidFor(SHELL_COLORS[(c + 1) % 3], 0.6));
       group.add(pulse);
       state.pulses.push({ mesh: pulse, curve: curve,
-        speed: 0.10 + (c % 5) * 0.03, off: c / 12, shell: c % 3 });
+        speed: 0.10 + (c % 5) * 0.03, off: c / 6, shell: c % 3 });
     }
     // Audio waveform ring: energy history around the equator.
     var waveGeo = new THREE.BufferGeometry();
     waveGeo.setAttribute('position',
-      new THREE.Float32BufferAttribute(new Float32Array(96 * 3), 3));
+      new THREE.Float32BufferAttribute(new Float32Array(48 * 3), 3));
     state.wave = new THREE.LineLoop(waveGeo,
       new THREE.LineBasicMaterial({ color: 0xffd959, transparent: true,
-        opacity: 0.9, blending: THREE.AdditiveBlending,
+        opacity: 0.45, blending: THREE.NormalBlending,
         depthWrite: false }));
     state.wave.name = 'liquid-waveform';
     group.add(state.wave);
@@ -165,24 +169,44 @@
         try { global.reflexMapToggle(); } catch (e) {}
       }
     }
+    // HARD PERF BUDGET / frame watchdog: degrade aggressively,
+    // scene must never freeze UI. Quality 2..0, checked 2x/sec.
     state.frames++;
-    if (now - state.last > 1000) {
+    if (state.lastFrame) {
+      var dt = now - state.lastFrame;
+      state.frameMs = state.frameMs * 0.85 + dt * 0.15;
+    }
+    state.lastFrame = now;
+    if (now - state.last > 500) {
       state.fps = state.frames * 1000 / Math.max(1, now - state.last);
       state.frames = 0; state.last = now;
       var renderer = global._brpnRenderer;
-      if (state.fps < 24 && state.quality > 0) {
+      if ((state.frameMs > 26 || state.fps < 34) && state.quality > 0) {
         state.quality--;
-        if (renderer) renderer.setPixelRatio(
-          Math.min(global.devicePixelRatio || 1, 0.75 + state.quality * 0.35));
-      } else if (state.fps > 52 && state.quality < 2) {
+      } else if (state.frameMs < 15 && state.fps > 55 &&
+                 state.quality < 2) {
         state.quality++;
-        if (renderer) renderer.setPixelRatio(
-          Math.min(global.devicePixelRatio || 1, 0.75 + state.quality * 0.35));
+      }
+      global.__autumnSceneQuality = state.quality;
+      if (renderer) {
+        renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1,
+          [0.6, 0.85, 1.15][state.quality]));
+        if (THREE.ACESFilmicToneMapping != null) {
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 0.72;
+        }
       }
       state.pulses.forEach(function (p, i) {
-        p.mesh.visible = i < [4, 8, 12][state.quality];
+        p.mesh.visible = i < [2, 4, 6][state.quality];
+      });
+      if (state.wave) state.wave.visible = state.quality > 0;
+      if (state.cube) state.cube.visible = state.quality > 0;
+      state.shells.forEach(function (m, i) {
+        m.visible = state.quality > 0 || i === 1;
       });
     }
+    // Lowest tier: update liquid at 1/3 rate.
+    if (state.quality === 0 && (state.skip = (state.skip + 1) % 3) !== 0) return;
     state.t = now / 1000;
     var energy = global.__ashEnergy || 0.4;
     // Shell interaction: pulse injected at inner shell travels out,
@@ -221,9 +245,9 @@
     state.waveHist.shift();
     if (state.wave) {
       var pos = state.wave.geometry.attributes.position;
-      for (var i = 0; i < 96; i++) {
-        var ang = (i / 96) * Math.PI * 2;
-        var r = 2.08 + state.waveHist[i] * 0.22 *
+      for (var i = 0; i < 48; i++) {
+        var ang = (i / 48) * Math.PI * 2;
+        var r = 1.62 + state.waveHist[i] * 0.22 *
           Math.sin(i * 0.7 + state.t * 3);
         pos.setXYZ(i, Math.cos(ang) * r,
           Math.sin(i * 0.9 + state.t * 2) * state.waveHist[i] * 0.16,
@@ -233,7 +257,7 @@
     }
     // Liquefy everything else (tree stems/neurons, cube maze walls
     // + solve path, session orbs, module geometry) — throttled.
-    if ((state.frames & 31) === 0) liquefy(scene);
+    if ((state.frames & 63) === 0) liquefy(scene);
     Object.keys(matCache).forEach(function (k) {
       matCache[k].uniforms.uTime.value = state.t;
       matCache[k].uniforms.uEnergy.value = energy;

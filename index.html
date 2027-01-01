@@ -13,6 +13,10 @@ window.__autumnStripLogLogic = function (text) {
     var d = JSON.parse(localStorage.getItem('autumn.debug.details.v1') || 'null');
     if (d && d.enabled === true) return text;
   } catch (e) {}
+  // Kill prescriptive closer everywhere, any source/cache.
+  text = text.replace(/\s*What should [^?.!]{1,60} become next\?/gi, '')
+             .replace(/\s*[^?.!]*\b(turns|opens|grows) through [^?.!]*answers with[^?.!]*[.!?]/gi, '')
+             .replace(/\s*[^?.!]*pairing is where the new shape starts\./gi, '');
   var banned = [
     /^\s*(◈\s*)?Sources used:.*$/i,
     /^\s*(◈\s*)?Ergo Shell64 \(decoded index lookup.*$/i,
@@ -34,7 +38,7 @@ window.__autumnStripLogLogic = function (text) {
 };
 window.__AUTUMN_BUILD__ = '20270101-assimilation3';
 </script>
-<script src="js/jots-embed.js?v=20270101y"></script>
+<script src="js/jots-embed.js?v=20270101z"></script>
 <title>Autumn | Radical Deepscale</title>
 <meta name="title" content="Autumn | Radical Deepscale">
 <meta name="description" content="Exploring the intersection of AI, scientific visualization, and 3D animation through the Lead Edge Ash Tree Reflex Neural Network.">
@@ -2990,21 +2994,21 @@ select.ash-ctrl-input{cursor:pointer}
   text-shadow:0 0 7px rgba(56,190,255,.55), 0 0 14px rgba(56,190,255,.25);
 }
 </style>
-<script src="js/autumn-nlp.js?v=20270101y"></script>
-<script src="js/wordnet_loader.js?v=20270101y"></script>
-<script src="js/cn_loader.js?v=20270101y"></script>
-<script src="js/code_loader.js?v=20270101y"></script>
-<script src="js/conceptnet_loader.js?v=20270101y"></script>
-<script src="js/autumn-grammar-engine.js?v=20270101y"></script>
+<script src="js/autumn-nlp.js?v=20270101z"></script>
+<script src="js/wordnet_loader.js?v=20270101z"></script>
+<script src="js/cn_loader.js?v=20270101z"></script>
+<script src="js/code_loader.js?v=20270101z"></script>
+<script src="js/conceptnet_loader.js?v=20270101z"></script>
+<script src="js/autumn-grammar-engine.js?v=20270101z"></script>
 <!-- Grammar reference, native shell64, requests, shell64 decoder, connectors (docs/GRAMMAR_SHELL64_CONNECTORS.md) -->
-<script src="js/autumn-grammar-reference.js?v=20270101y"></script>
-<script src="js/shell64-native.js?v=20270101y"></script>
-<script src="js/autumn-ash-order.js?v=20270101y"></script>
-<script src="js/shell64-learn.js?v=20270101y"></script>
-<script src="js/autumn-requests.js?v=20270101y"></script>
-<script src="js/shell64-decoder.js?v=20270101y"></script>
-<script src="js/autumn-assimilate.js?v=20270101y"></script>
-<script src="js/autumn-connectors.js?v=20270101y"></script>
+<script src="js/autumn-grammar-reference.js?v=20270101z"></script>
+<script src="js/shell64-native.js?v=20270101z"></script>
+<script src="js/autumn-ash-order.js?v=20270101z"></script>
+<script src="js/shell64-learn.js?v=20270101z"></script>
+<script src="js/autumn-requests.js?v=20270101z"></script>
+<script src="js/shell64-decoder.js?v=20270101z"></script>
+<script src="js/autumn-assimilate.js?v=20270101z"></script>
+<script src="js/autumn-connectors.js?v=20270101z"></script>
 <script>
 /* Load native shell64 seed chunks into window.Shell64NativeSeed = {manifest, chunks}.
    Async and failure-tolerant: consumers read the seed lazily, and a failed
@@ -3039,15 +3043,15 @@ select.ash-ctrl-input{cursor:pointer}
   });
 })();
 </script>
-<link rel="stylesheet" href="css/desktop-layout.css?v=20270101y">
-<link rel="stylesheet" href="css/autumn-minimal.css?v=20270101y">
-<link rel="stylesheet" href="css/autumn-call.css?v=20270101y">
-<link rel="stylesheet" href="css/autumn-vad.css?v=20270101y">
-<link rel="stylesheet" href="css/autumn-latex.css?v=20270101y">
-<link rel="stylesheet" href="css/autumn-responsive.css?v=20270101y">
-<link rel="stylesheet" href="css/autumn-side-tabs.css?v=20270101y">
-<link rel="stylesheet" href="css/autumn-admin-console.css?v=20270101y">
-<script src="js/desktop-layout.js?v=20270101y"></script>
+<link rel="stylesheet" href="css/desktop-layout.css?v=20270101z">
+<link rel="stylesheet" href="css/autumn-minimal.css?v=20270101z">
+<link rel="stylesheet" href="css/autumn-call.css?v=20270101z">
+<link rel="stylesheet" href="css/autumn-vad.css?v=20270101z">
+<link rel="stylesheet" href="css/autumn-latex.css?v=20270101z">
+<link rel="stylesheet" href="css/autumn-responsive.css?v=20270101z">
+<link rel="stylesheet" href="css/autumn-side-tabs.css?v=20270101z">
+<link rel="stylesheet" href="css/autumn-admin-console.css?v=20270101z">
+<script src="js/desktop-layout.js?v=20270101z"></script>
 <script src="https://raw.githubusercontent.com/DART-Skyboard/leatr-ash/main/wordnet/wordnet-loader.js"></script>
 
 <style id="rd-responsive-v2">
@@ -3229,7 +3233,7 @@ header {
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"></script>
-<link rel="stylesheet" href="css/theme-backdrops.css?v=20270101y">
+<link rel="stylesheet" href="css/theme-backdrops.css?v=20270101z">
 </head>
 <script>
 (function(){
@@ -13597,7 +13601,8 @@ function initBRPN() {
     try{ initBRPN(); }catch(err){ setTimeout(function(){initBRPN();},500); }
   },false);
   renderer.setSize(w,h);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.15));
+  if(THREE.ACESFilmicToneMapping!=null){renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.72;}
   renderer.setClearColor(0x000000,0);
   container.appendChild(renderer.domElement);
 
@@ -13965,7 +13970,10 @@ function initBRPN() {
         _orbCam.mode='out';
       }
     }
-    try{ renderer.render(scene,camera); }catch(_re){ console.warn('[BRPN] render err:',_re.message); }
+    // Frame watchdog: never freeze UI — low tiers render 1/2, 1/3 frames.
+    var _q=(window.__autumnSceneQuality==null?2:window.__autumnSceneQuality);
+    var _skip=_q===0?3:(_q===1?2:1);
+    if(f%_skip===0){ try{ renderer.render(scene,camera); }catch(_re){ console.warn('[BRPN] render err:',_re.message); } }
     animId=requestAnimationFrame(animate);
   }
   window._brpnAnimate = animate; // always points to the current animate closure
@@ -27009,17 +27017,17 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
 </script>
 
 
-<script src="js/mist-module.js?v=20270101y"></script>
-<script src="js/ash-star-archive.js?v=20270101y"></script>
-<script src="js/ash-shard-module.js?v=20270101y"></script>
+<script src="js/mist-module.js?v=20270101z"></script>
+<script src="js/ash-star-archive.js?v=20270101z"></script>
+<script src="js/ash-shard-module.js?v=20270101z"></script>
 <!-- Shell 64 x-ray activity node in the real-time scene (t1622u) -->
-<script src="js/vendor/three-r128-GLTFLoader.js?v=20270101y"></script>
-<script src="js/vendor/three-r128-meshopt_decoder.js?v=20270101y"></script>
-<script src="js/shell64-node-module.js?v=20270101y"></script>
-<script src="js/autumn-sdf-orb.js?v=20270101y"></script>
-<script src="js/autumn-liquid-scene.js?v=20270101y"></script>
-<script src="js/reflex-map-module.js?v=20270101y"></script>
-<script src="js/hud-tools-module.js?v=20270101y"></script>
+<script src="js/vendor/three-r128-GLTFLoader.js?v=20270101z"></script>
+<script src="js/vendor/three-r128-meshopt_decoder.js?v=20270101z"></script>
+<script src="js/shell64-node-module.js?v=20270101z"></script>
+<script src="js/autumn-sdf-orb.js?v=20270101z"></script>
+<script src="js/autumn-liquid-scene.js?v=20270101z"></script>
+<script src="js/reflex-map-module.js?v=20270101z"></script>
+<script src="js/hud-tools-module.js?v=20270101z"></script>
 
 <script>(function(){var s=document.createElement("script");s.src="https://raw.githubusercontent.com/DART-Skyboard/leatr-ash/main/scripts/sentience-journal.js";s.async=true;s.onerror=function(){console.warn("[Autumn] sentience-journal.js unavailable");};document.head.appendChild(s);})();</script>
 <script>
@@ -29329,18 +29337,18 @@ console.info('[MantisRadar] Controller ready. URL:', MR_URL);
 </script>
 <script src="./js/autumn-tts.js?v=20260828g"></script>
 
-<script src="js/leatr-loader.js?v=20270101y" defer></script>
-<script src="js/ash-radian.js?v=20270101y" defer></script>
-<script src="js/autumn-agents-chat.js?v=20270101y" defer></script>
-<script src="js/autumn-admin-agents.js?v=20270101y" defer></script>
-<script src="js/autumn-theme-art.js?v=20270101y" defer></script>
-<script src="js/autumn-minimal.js?v=20270101y" defer></script>
-<script src="js/autumn-call.js?v=20270101y" defer></script>
-<script src="js/autumn-vad.js?v=20270101y" defer></script>
-<script src="js/autumn-stack.js?v=20270101y" defer></script>
-<script src="js/autumn-latex.js?v=20270101y" defer></script>
-<script src="js/autumn-side-tabs.js?v=20270101y" defer></script>
-<script src="js/autumn-journal.js?v=20270101y" defer></script>
-<script src="js/autumn-admin-console.js?v=20270101y" defer></script>
+<script src="js/leatr-loader.js?v=20270101z" defer></script>
+<script src="js/ash-radian.js?v=20270101z" defer></script>
+<script src="js/autumn-agents-chat.js?v=20270101z" defer></script>
+<script src="js/autumn-admin-agents.js?v=20270101z" defer></script>
+<script src="js/autumn-theme-art.js?v=20270101z" defer></script>
+<script src="js/autumn-minimal.js?v=20270101z" defer></script>
+<script src="js/autumn-call.js?v=20270101z" defer></script>
+<script src="js/autumn-vad.js?v=20270101z" defer></script>
+<script src="js/autumn-stack.js?v=20270101z" defer></script>
+<script src="js/autumn-latex.js?v=20270101z" defer></script>
+<script src="js/autumn-side-tabs.js?v=20270101z" defer></script>
+<script src="js/autumn-journal.js?v=20270101z" defer></script>
+<script src="js/autumn-admin-console.js?v=20270101z" defer></script>
 </body>
 </html>

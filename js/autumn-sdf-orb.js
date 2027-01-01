@@ -7,7 +7,7 @@
  * Buoyancy/order execution drives metaball centers + color. */
 (function (global) {
   'use strict';
-  var state = { steps: 28, scale: 0.5, fps: 60, energy: 0.4,
+  var state = { steps: 16, scale: 0.5, fps: 60, energy: 0.4,
                 centers: null, mesh: null, mat: null, last: 0, frames: 0 };
   var FRAG = [
     'precision highp float;',
@@ -36,7 +36,7 @@
     ' vec3 ro=vec3(0.0,0.0,2.6); vec3 rd=normalize(vec3(uv,-1.6));',
     ' float t=0.0; float hit=0.0;',
     // Sparse march: SDF bound = occupancy skip; adaptive steps uniform.
-    ' for(int i=0;i<48;i++){ if(i>=uSteps) break;',
+    ' for(int i=0;i<24;i++){ if(i>=uSteps) break;',
     '  vec3 p=ro+rd*t; float d=map(p);',
     '  if(d<0.002){ hit=1.0; break; }',
     '  t+=max(d*0.9,0.01); if(t>5.0) break; }',
@@ -45,12 +45,14 @@
     ' vec3 light=normalize(vec3(0.6,0.8,0.7));',
     ' float diff=max(dot(n,light),0.0);',
     ' float fres=pow(1.0-max(dot(n,-rd),0.0),3.0);',
-    ' vec3 env=mix(vec3(0.02,0.10,0.16),vec3(1.0,0.85,0.45),pow(max(n.y*0.5+0.5,0.0),2.0));',
-    ' vec3 col=mix(uColorA,uColorB,fres)*(0.3+diff) + env*fres*1.4 + fres*0.5;',
+    ' vec3 env=mix(vec3(0.01,0.05,0.09),vec3(0.55,0.42,0.18),pow(max(n.y*0.5+0.5,0.0),2.0));',
+    ' vec3 col=mix(uColorA,uColorB,fres)*(0.14+diff*0.45) + env*fres*0.55 + fres*0.12;'
+    ,' col=col*(2.51*col+0.03)/(col*(2.43*col+0.59)+0.14);'
+    ,' float lum=dot(col,vec3(0.299,0.587,0.114)); col=clamp(mix(vec3(lum),col,1.4),0.0,0.8);',
     // Buoyancy rings: three luminous latitude bands (GEO/MAR/AERO).
     ' float ring=smoothstep(0.03,0.0,abs(abs(p.y)-0.42))+smoothstep(0.03,0.0,abs(p.y));',
-    ' col+=ring*vec3(0.0,0.9,1.0)*0.35;',
-    ' gl_FragColor=vec4(col,0.92); }'
+    ' col+=ring*vec3(0.0,0.5,0.6)*0.18;',
+    ' gl_FragColor=vec4(col,0.85); }'
   ].join('\n');
   var VERT = 'varying vec2 vUv; void main(){ vUv=uv;' +
     ' gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
@@ -67,7 +69,7 @@
         uColorB: { value: new THREE.Color(0xffd959) }
       }
     });
-    state.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), state.mat);
+    state.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 1.12), state.mat);
     state.mesh.name = 'sdf-fluid-orb';
     state.mesh.renderOrder = 2;
     scene.add(state.mesh);
@@ -83,8 +85,8 @@
       state.fps = state.frames * 1000 / Math.max(1, now - state.last);
       state.frames = 0; state.last = now;
       // Adaptive quality: keep phone fluid, never 8-11fps.
-      if (state.fps < 24 && state.steps > 14) state.steps -= 6;
-      else if (state.fps > 50 && state.steps < 40) state.steps += 4;
+      if (state.fps < 34 && state.steps > 8) state.steps -= 4;
+      else if (state.fps > 55 && state.steps < 22) state.steps += 2;
       state.mat.uniforms.uSteps.value = state.steps;
     }
     state.mat.uniforms.uTime.value = now / 1000;
