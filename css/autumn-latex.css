@@ -56,3 +56,37 @@
   .aut-math-card{width:94vw;max-height:92dvh;padding:12px}
   .aut-math-preview{font-size:19px}
 }
+
+/* ── LaTeX in chat bubbles: no overlap, no spill ──────────────────
+ * Inline-block + overflow-x:auto makes the baseline the bottom
+ * margin edge, so fractions/roots rode up over the line above;
+ * wide display equations overflowed the 84% bubble. Contain both
+ * MathML (.aut-math) and KaTeX output inside the bubble. */
+#chat-scroll .msg{min-width:0}
+#chat-scroll .msg:has(.aut-math-display,.katex-display){max-width:94%}
+#chat-scroll .bubble{box-sizing:border-box;max-width:100%;min-width:0}
+#chat-scroll .bubble:has(.aut-math-display,.katex-display){
+  padding:12px 14px}
+#chat-scroll .msg-text-content{min-width:0;max-width:100%;
+  overflow-wrap:break-word}
+#chat-scroll .aut-math{line-height:normal;padding:.14em .06em;
+  margin:-.14em 0;vertical-align:middle}
+#chat-scroll .aut-math math{font-size:1em;line-height:normal}
+#chat-scroll .aut-math-display{display:block;box-sizing:border-box;
+  width:100%;max-width:100%;margin:.55em 0;padding:.45em .3em;
+  overflow-x:auto;overflow-y:hidden;text-align:center;
+  font-size:1.12em;line-height:normal;white-space:nowrap;
+  -webkit-overflow-scrolling:touch;scrollbar-width:thin}
+#chat-scroll .aut-math-display math{display:inline-block}
+#chat-scroll .katex{font-size:1.05em;line-height:1.25;white-space:nowrap}
+#chat-scroll .katex-display{box-sizing:border-box;max-width:100%;
+  margin:.55em 0;padding:.45em .3em;overflow-x:auto;overflow-y:hidden;
+  -webkit-overflow-scrolling:touch;scrollbar-width:thin}
+#chat-scroll .katex-display>.katex{white-space:nowrap;text-align:center}
+@media (max-width:560px){
+  #chat-scroll .msg:has(.aut-math-display,.katex-display){max-width:97%}
+  #chat-scroll .aut-math-display{font-size:1em;padding:.4em .15em}
+  #chat-scroll .katex{font-size:1em}
+  #chat-scroll .bubble:has(.aut-math-display,.katex-display){
+    padding:10px 10px}
+}

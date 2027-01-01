@@ -131,6 +131,10 @@ const L = require(path.join(ROOT, 'js', 'autumn-latex.js'));
     .replace('http://www.w3.org/1998/Math/MathML', '')
     .replace('http://www.w3.org/2000/svg', '')),
     'no CDN/network dependence');
+  for (const frag of ['#chat-scroll .aut-math-display',
+    '#chat-scroll .katex-display','overflow-x:auto',
+    'vertical-align:middle','max-width:94%','line-height:normal'])
+    assert.ok(css.includes(frag), 'chat math css: '+frag);
   ok('wiring: index links, offline, overflow-safe CSS');
 })();
 
