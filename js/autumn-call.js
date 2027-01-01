@@ -274,11 +274,40 @@
     return true;
   }
 
+  /* Autoplay unlock, inside the call-start user gesture: resume
+   * AudioContext and prime speechSynthesis with a silent
+   * utterance so the first spoken reply is not swallowed by
+   * browser autoplay policy. Voices load async — kick that too. */
+  function unlockSpeech() {
+    try {
+      var AC = global.AudioContext || global.webkitAudioContext;
+      if (AC) {
+        var ctx = global._autumnAudioCtx || new AC();
+        global._autumnAudioCtx = ctx;
+        if (ctx.state === 'suspended') ctx.resume();
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      if (global.speechSynthesis) {
+        global.speechSynthesis.getVoices();
+        var u = new global.SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        global.speechSynthesis.speak(u);
+        global.speechSynthesis.cancel();
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   function stopListening() {
     var v = voice();
     if (!v) return;
     v.active = false;
     v.isListening = false;
+    try {
+      if (global.AutumnVad && global.AutumnVad.stopListening) {
+        global.AutumnVad.stopListening();
+      }
+    } catch (e) { /* ignore */ }
     try { if (v.recognition) v.recognition.stop(); } catch (e) { /* */ }
     var mb = $('mic-btn');
     if (mb) mb.classList.remove('recording');
@@ -305,6 +334,7 @@
     state.muted = false;
     state.startedAt = Date.now();
     document.body.classList.add('aut-call-active');
+    unlockSpeech();    // user gesture: TTS must talk back
     setAutoRead(true); // spoken replies for the whole call
     startListening();  // sets micAvailable=false on no-STT
     mountBar();

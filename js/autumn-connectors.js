@@ -1302,11 +1302,14 @@
   }
   /* STT quality config for Web Speech recognition (Chrome/Edge/
    * Safari; no Firefox). Interim results on, one alternative,
-   * explicit lang; continuous off + caller restart beats Chrome
-   * auto-end and iOS final-withholding quirks. */
+   * explicit lang, CONTINUOUS: one session for the whole call.
+   * autumn-vad.js owns endpointing (energy VAD + silence
+   * hangover) and restarts only on unexpected end with backoff —
+   * the old continuous=false + restart-on-end cycle was the
+   * pick-up/drop flicker. */
   function recognitionConfig(lang) {
     return { lang: lang || audioSettings().lang,
-             interimResults: true, continuous: false,
+             interimResults: true, continuous: true,
              maxAlternatives: 1 };
   }
   function configureRecognition(rec, lang) {
@@ -1415,6 +1418,12 @@
     handleChatPrompt: handleChatPrompt,
     researchAll: researchAll,
     speakReply: speakReply,
+    /* Text Autumn is currently speaking (echo-guard reference
+     * for autumn-vad.js while TTS plays). */
+    spokenText: function () {
+      return (speechQueue && speechQueue.speaking &&
+              speechQueue.text) || delivery.replyText || '';
+    },
     audioSettings: audioSettings,
     setAudioSettings: setAudioSettings,
     rankVoices: rankVoices,
@@ -1805,6 +1814,29 @@
       ' Local voices only (online neural voices send text to ' +
       'Microsoft/Google)'));
     panel.appendChild(localRow);
+    /* Mic sensitivity (autumn-vad.js energy VAD thresholds +
+     * silence hangover). Low = noisy room, High = quiet voice. */
+    var sensRow = el('label', 'ac-note',
+      'Mic sensitivity (voice pickup): ');
+    var sensSelect = el('select');
+    sensSelect.setAttribute('aria-label', 'Mic sensitivity');
+    [['low', 'Low — noisy room'], ['normal', 'Normal'],
+     ['high', 'High — quiet voice']].forEach(function (pair) {
+      var opt = el('option', null, pair[1]);
+      opt.value = pair[0];
+      sensSelect.appendChild(opt);
+    });
+    try {
+      sensSelect.value = (global && global.AutumnVad &&
+        global.AutumnVad.settings().sensitivity) || 'normal';
+    } catch (e) { sensSelect.value = 'normal'; }
+    sensSelect.addEventListener('change', function () {
+      if (global && global.AutumnVad) {
+        global.AutumnVad.setSensitivity(sensSelect.value);
+      }
+    });
+    sensRow.appendChild(sensSelect);
+    panel.appendChild(sensRow);
     panel.appendChild(actionButton('Test voice', true, '', function () {
       var engine = speakHighQuality(
         'Hello. This is Autumn, speaking with the best free voice ' +
@@ -1965,7 +1997,15 @@
         saved = JSON.parse((global.localStorage &&
           global.localStorage.getItem('autumn_voice')) || '{}');
       } catch (e) { saved = {}; }
-      var wantSpeech = micActive || saved.autoRead ||
+      var inCall = false;
+      try {
+        inCall = !!(global && global.AutumnCall &&
+          global.AutumnCall.state().active);
+      } catch (e) { inCall = false; }
+      var voiceActive = !!(global && global.Voice &&
+        (global.Voice.active || global.Voice.autoRead));
+      var wantSpeech = inCall || voiceActive || micActive ||
+        saved.autoRead ||
         (global && typeof global.autoReadLastResponse === 'function' &&
          saved.autoRead !== false && delivery.route === 'ergo');
       if (wantSpeech) {

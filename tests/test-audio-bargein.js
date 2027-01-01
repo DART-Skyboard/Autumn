@@ -235,7 +235,7 @@ const tick = () => new Promise(r => setTimeout(r, 20));
 
   // 8. STT config.
   assert.deepStrictEqual(conn.recognitionConfig(),
-    { lang: 'en-US', interimResults: true, continuous: false,
+    { lang: 'en-US', interimResults: true, continuous: true,
       maxAlternatives: 1 });
   ok('speech recognition quality config');
 

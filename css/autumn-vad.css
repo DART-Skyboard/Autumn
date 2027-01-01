@@ -1,0 +1,17 @@
+/* Live voice transcript pill — stable, glass, above composer. */
+#aut-vad-transcript{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:118px;z-index:9600;max-width:min(680px,92vw);
+  padding:8px 14px;border-radius:999px;
+  background:var(--aut-ui-surface-fill,linear-gradient(135deg,rgba(0,128,128,.55),rgba(255,62,0,.45)));
+  -webkit-backdrop-filter:blur(var(--aut-ui-blur,8px));
+  backdrop-filter:blur(var(--aut-ui-blur,8px));
+  border:1px solid var(--aut-ui-border-soft,rgba(255,255,255,.35));
+  color:var(--aut-ui-ink,#fff);font-size:14px;line-height:1.35;
+  text-align:center;pointer-events:none;
+  box-shadow:0 6px 24px rgba(0,0,0,.35);
+}
+#aut-vad-transcript[hidden]{display:none}
+#aut-vad-transcript[data-kind="final"]{font-weight:600}
+#aut-vad-transcript[data-kind="error"]{
+  background:rgba(120,20,20,.75);font-weight:600}
