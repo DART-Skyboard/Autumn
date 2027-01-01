@@ -812,6 +812,10 @@
       return {
         id: 'shell64-native', name: 'Native Shell64 (Ash Tree)',
         seeded: false,
+        learned: (global && global.Shell64Learn &&
+                  typeof global.Shell64Learn.status === 'function')
+          ? global.Shell64Learn.status() : null,
+        learnedStates: 0,
         status: 'seed chunks not loaded (window.Shell64NativeSeed)'
       };
     }
@@ -947,19 +951,20 @@
       '.autumn-connectors-btn{cursor:pointer}',
       '.autumn-connectors-btn--fixed{position:fixed;right:16px;bottom:16px;z-index:99998;',
       ' padding:8px 14px;border-radius:8px;border:1px solid var(--aut-ui-btn-border,var(--border,rgba(0,255,204,.35)));',
-      ' background:var(--aut-ui-btn-fill,var(--panel,rgba(6,16,32,.72)));color:var(--aut-ui-btn-ink,var(--text,#c8e6f0));',
+      ' background:var(--aut-ui-btn-fill,rgba(0,255,204,.10));color:var(--aut-ui-btn-ink,var(--text,#c8e6f0));',
       ' backdrop-filter:blur(var(--aut-ui-blur,18px));-webkit-backdrop-filter:blur(var(--aut-ui-blur,18px));',
       ' font:600 12px system-ui,sans-serif;letter-spacing:.08em}',
       '.autumn-connectors-panel{position:fixed;top:56px;right:16px;z-index:99999;width:min(430px,calc(100vw - 32px));',
       ' max-height:calc(100vh - 80px);overflow:auto;border-radius:var(--r,14px);padding:14px 16px;',
-      ' background:var(--aut-ui-surface-fill,var(--panel,rgba(6,16,32,.72)));',
+      ' background:var(--aut-ui-surface-fill,linear-gradient(160deg,rgba(0,255,204,.16),rgba(10,60,80,.42) 55%,rgba(255,140,60,.18)));',
       ' backdrop-filter:blur(var(--aut-ui-blur,18px));-webkit-backdrop-filter:blur(var(--aut-ui-blur,18px));',
       ' color:var(--aut-ui-ink,var(--text,#c8e6f0));border:1px solid var(--aut-ui-border-soft,var(--border,rgba(0,255,204,.12)));',
       ' box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 24px var(--aut-ui-glow-b,transparent);font:13px/1.5 system-ui,sans-serif}',
       '.autumn-connectors-panel .ac-header{display:flex;align-items:center;gap:8px;cursor:move;user-select:none;',
       ' -webkit-user-select:none;touch-action:none;margin:-4px -6px 4px;padding:4px 6px;border-radius:8px}',
       '.autumn-connectors-panel .ac-header h3{flex:1}',
-      '.autumn-connectors-panel h3{margin:0 0 4px;font-size:13px;letter-spacing:.12em;color:var(--cyan,#00ffcc)}',
+      '.autumn-connectors-panel .ac-grip{opacity:.65;font-size:15px;line-height:1;letter-spacing:2px;cursor:move}',
+      '.autumn-connectors-panel h3{margin:0 0 4px;font-size:13px;letter-spacing:.12em;color:var(--aut-ui-ink,#dff6ff)}',
       '.autumn-connectors-panel h4{margin:14px 0 4px;font-size:12px;letter-spacing:.06em;color:var(--bright,var(--text,#d0e8f0))}',
       '.autumn-connectors-panel a{color:var(--cyan,#00ffcc);word-break:break-all}',
       '.autumn-connectors-panel .ac-note{opacity:.8;font-size:12px}',
@@ -1027,6 +1032,7 @@
     close.setAttribute('aria-label', 'Close connectors panel');
     close.addEventListener('click', function () { panel.hidden = true; });
     var header = el('div', 'ac-header');
+    var grip = el('span', 'ac-grip', '⠿'); grip.setAttribute('aria-hidden','true'); grip.title='Drag to move'; header.appendChild(grip);
     header.appendChild(el('h3', null, 'CONNECTORS'));
     close.style.cssText = 'margin:0;padding:2px 9px';
     header.appendChild(close);
@@ -1155,7 +1161,7 @@
           native.learned.learnedChunks + ' chunk(s)' +
           (native.learned.contentEnabled ? ', content learning ON'
                                          : ', structural only')
-        : 'learning module not loaded')));
+        : '0 state(s) in 0 chunk(s), structural only')));
     panel.appendChild(el('p', 'ac-note',
       'Build/assemble shell64 chunks locally from the seeded grammar, ' +
       'punctuation and sequence chunks.'));
