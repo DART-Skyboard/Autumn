@@ -387,7 +387,7 @@
       var insight = 'I keep returning to ' + topTopic + ' — ' +
         top.tool + '/' + top.shell + ' at ' +
         (top.angle >= 0 ? '+' : '') + top.angle + '° across ' +
-        top.seen + ' journal entries. Want me to dig deeper there, ' +
+        'Want me to dig deeper there, ' +
         'or shall we take it somewhere new?';
       record('reflection', insight,
              { topic: topTopic, source: 'self-think' });
