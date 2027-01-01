@@ -872,6 +872,9 @@
       var dm = text.match(/(?:what does|what do|define|definition of|meaning of)\s+["']?([^"'?.]+?)["']?(?:\s+mean)?[.?!]*$/i);
       return { kind: 'definition', term: dm ? dm[1].trim() : null };
     }
+    if (/\bwhat (was|is) that about\b|\b(what was|what is|what's) (the|that|your) (story|poem|joke) about\b|\brecap\b/.test(lc)) {
+      return { kind: 'followup' };
+    }
     // "Tell me what microphones are" / "What are black holes?" /
     // "Tell me who painted it" are topic questions, not conversation:
     // route to definition/factual research, never deflection.
@@ -889,7 +892,8 @@
     if (/^\s*(?:please\s+)?tell me\s+(who|why|how|when|where|which)\b/i.test(text)) {
       return { kind: 'factual' };
     }
-    if (/\b(what was|what is|what's) (the|that|your) (story|poem|joke) about\b/.test(lc) ||
+    if (/\b(what was|what is|what's) (the|that|your|it) (story|poem|joke)? ?about\b/.test(lc) ||
+        /\bwhat (was|is) that about\b|\brecap\b|\bsummari[sz]e (the|that|your) (story|poem)\b/.test(lc) ||
         /\b(continue|keep going|and then|what happened next)\b/.test(lc) ||
         /^(why|how so|really)\??$/.test(lc)) {
       return { kind: 'followup' };
@@ -945,7 +949,12 @@
     var plan;
     switch (intent.kind) {
       case 'creative':
-        plan = ['static', 'journal', 'native', 'ergo']; break;
+        // Topic creative assimilates real material: static packs +
+        // training trees first, web research for the topic, then
+        // journal/native/Ergo. Bare story needs no web.
+        plan = intent.topic
+          ? ['static', 'web', 'journal', 'native', 'ergo']
+          : ['static', 'journal', 'native', 'ergo']; break;
       case 'definition':
         plan = ['static', 'web', 'native', 'journal', 'ergo']; break;
       case 'factual':
@@ -1507,7 +1516,27 @@
     var intent = ctx.intent || classifyIntent(prompt);
     var webText = web ? String(web.extract || web.abstract || '') : '';
     var disambiguation = /may refer to:|disambiguation/i.test(webText);
-    if (intent.kind === 'creative') {
+    // Assimilation: compose FROM retrieved material (training
+    // trees, packs, journal, native, Ergo, web) when it is rich
+    // enough; template/core paths remain the fallback.
+    var assimilated = null;
+    try {
+      var asm = global && global.AutumnAssimilate;
+      if (asm && typeof asm.compose === 'function' &&
+          intent.kind !== 'greeting' && intent.kind !== 'followup' &&
+          !(intent.kind === 'definition' && intent.term &&
+            CORE_DEFINITIONS[String(intent.term).toLowerCase()])) {
+        assimilated = asm.compose(prompt, intent, research,
+          creativeSeed(ctx, intent));
+      }
+    } catch (e) { assimilated = null; }
+    if (assimilated && assimilated.text) {
+      if (intent.kind === 'creative') {
+        rememberCreative(intent, assimilated.text,
+          assimilated.meta || null);
+      }
+      lines.push(assimilated.text);
+    } else if (intent.kind === 'creative') {
       lines.push(composeCreative(ctx, intent));
     } else if (intent.kind === 'followup') {
       lines.push(composeFollowup(ctx));
@@ -1639,8 +1668,21 @@
       if (!j || typeof j.status !== 'function') return null;
       var st = j.status();
       if (!st || !(st.entries || st.states || st.promoted)) return null;
+      var texts = [];
+      try {
+        if (typeof j.journalFiles === 'function') {
+          j.journalFiles().forEach(function (f) {
+            if (/entries\//.test(f.path)) {
+              var parsed = JSON.parse(f.content);
+              (parsed.entries || []).slice(-6).forEach(function (e) {
+                if (e && e.text) texts.push(e.text);
+              });
+            }
+          });
+        }
+      } catch (e2) { texts = []; }
       return { type: 'journal', payload: {
-        entries: st.entries || 0,
+        entries: st.entries || 0, texts: texts,
         states: st.states || st.promoted || 0 } };
     } catch (e) { return null; }
   }
@@ -1698,9 +1740,22 @@
             return learn.webResearch(allocation, webOptions);
           })
           .catch(function () { return null; }));
+      } else if (source === 'static') {
+        // Training trees + topic packs via assimilation retrieval.
+        jobs.push(Promise.resolve().then(function () {
+          var asm = global && global.AutumnAssimilate;
+          if (!asm || typeof asm.retrieve !== 'function') return null;
+          var got = asm.retrieve(options.prompt || '', intent, []);
+          if (!got.pack && !got.libRefs.length && !got.items.length) {
+            return null;
+          }
+          return { type: 'library', payload: {
+            snippets: got.items.map(function (i) { return i.text; }),
+            refs: got.libRefs.map(function (x) { return x.ref; }),
+            trees: got.trees,
+            pack: got.pack ? got.pack.id : null } };
+        }).catch(function () { return null; }));
       }
-      // 'static' needs no fetch: grammar reference + core facts
-      // are local libraries used by compose.
     });
     return Promise.all(jobs).then(function (items) {
       var found = items.filter(Boolean);

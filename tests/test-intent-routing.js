@@ -130,7 +130,7 @@ setTimeout(()=>{
   assert(/event horizon/.test(bh)&&!/settled answer/.test(bh),bh);
   console.log('ok - live-path stale-recap/film/black-hole regressions');
 },320);
-// Any-topic parity (v=20270101h): "tell me what X are/is" topic
+// Any-topic parity (v=20270101i): "tell me what X are/is" topic
 // intent on both toggle paths (composeErgoReply = toggle ON socket;
 // classifyIntent+composeFactual/Definition = toggle OFF main chat),
 // agreement normalization, no deflection, no cards when routed.
@@ -172,6 +172,6 @@ setTimeout(()=>{
   assert(/media: \(_explicitMediaRequest && !_intentRouted\)/.test(idx),
     'cards suppressed for intent-routed replies');
   assert(/tell me\\s\+\(what\|who\|why/.test(idx),'detectIntent tell-me-what');
-  assert(/20270101h/.test(idx)&&!/20270101g/.test(idx),'cache-bust h');
+  assert(/20270101i/.test(idx)&&!/20270101g/.test(idx),'cache-bust i');
   console.log('ok - any-topic parity, agreement, no-cards (v=h)');
 },420);
