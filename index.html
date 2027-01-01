@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="autumn-build" content="20270101-guest-conversation">
+<meta name="autumn-build" content="20270101-context">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <script>
@@ -32,9 +32,9 @@ window.__autumnStripLogLogic = function (text) {
   var out = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return out || text.split('\n')[0] || text;
 };
-window.__AUTUMN_BUILD__ = '20270101-guest-conversation';
+window.__AUTUMN_BUILD__ = '20270101-context';
 </script>
-<script src="js/jots-embed.js?v=20270101d"></script>
+<script src="js/jots-embed.js?v=20270101e"></script>
 <title>Autumn | Radical Deepscale</title>
 <meta name="title" content="Autumn | Radical Deepscale">
 <meta name="description" content="Exploring the intersection of AI, scientific visualization, and 3D animation through the Lead Edge Ash Tree Reflex Neural Network.">
@@ -2990,19 +2990,19 @@ select.ash-ctrl-input{cursor:pointer}
   text-shadow:0 0 7px rgba(56,190,255,.55), 0 0 14px rgba(56,190,255,.25);
 }
 </style>
-<script src="js/autumn-nlp.js?v=20270101d"></script>
-<script src="js/wordnet_loader.js?v=20270101d"></script>
-<script src="js/cn_loader.js?v=20270101d"></script>
-<script src="js/code_loader.js?v=20270101d"></script>
-<script src="js/conceptnet_loader.js?v=20270101d"></script>
-<script src="js/autumn-grammar-engine.js?v=20270101d"></script>
+<script src="js/autumn-nlp.js?v=20270101e"></script>
+<script src="js/wordnet_loader.js?v=20270101e"></script>
+<script src="js/cn_loader.js?v=20270101e"></script>
+<script src="js/code_loader.js?v=20270101e"></script>
+<script src="js/conceptnet_loader.js?v=20270101e"></script>
+<script src="js/autumn-grammar-engine.js?v=20270101e"></script>
 <!-- Grammar reference, native shell64, requests, shell64 decoder, connectors (docs/GRAMMAR_SHELL64_CONNECTORS.md) -->
-<script src="js/autumn-grammar-reference.js?v=20270101d"></script>
-<script src="js/shell64-native.js?v=20270101d"></script>
-<script src="js/shell64-learn.js?v=20270101d"></script>
-<script src="js/autumn-requests.js?v=20270101d"></script>
-<script src="js/shell64-decoder.js?v=20270101d"></script>
-<script src="js/autumn-connectors.js?v=20270101d"></script>
+<script src="js/autumn-grammar-reference.js?v=20270101e"></script>
+<script src="js/shell64-native.js?v=20270101e"></script>
+<script src="js/shell64-learn.js?v=20270101e"></script>
+<script src="js/autumn-requests.js?v=20270101e"></script>
+<script src="js/shell64-decoder.js?v=20270101e"></script>
+<script src="js/autumn-connectors.js?v=20270101e"></script>
 <script>
 /* Load native shell64 seed chunks into window.Shell64NativeSeed = {manifest, chunks}.
    Async and failure-tolerant: consumers read the seed lazily, and a failed
@@ -3037,15 +3037,15 @@ select.ash-ctrl-input{cursor:pointer}
   });
 })();
 </script>
-<link rel="stylesheet" href="css/desktop-layout.css?v=20270101d">
-<link rel="stylesheet" href="css/autumn-minimal.css?v=20270101d">
-<link rel="stylesheet" href="css/autumn-call.css?v=20270101d">
-<link rel="stylesheet" href="css/autumn-vad.css?v=20270101d">
-<link rel="stylesheet" href="css/autumn-latex.css?v=20270101d">
-<link rel="stylesheet" href="css/autumn-responsive.css?v=20270101d">
-<link rel="stylesheet" href="css/autumn-side-tabs.css?v=20270101d">
-<link rel="stylesheet" href="css/autumn-admin-console.css?v=20270101d">
-<script src="js/desktop-layout.js?v=20270101d"></script>
+<link rel="stylesheet" href="css/desktop-layout.css?v=20270101e">
+<link rel="stylesheet" href="css/autumn-minimal.css?v=20270101e">
+<link rel="stylesheet" href="css/autumn-call.css?v=20270101e">
+<link rel="stylesheet" href="css/autumn-vad.css?v=20270101e">
+<link rel="stylesheet" href="css/autumn-latex.css?v=20270101e">
+<link rel="stylesheet" href="css/autumn-responsive.css?v=20270101e">
+<link rel="stylesheet" href="css/autumn-side-tabs.css?v=20270101e">
+<link rel="stylesheet" href="css/autumn-admin-console.css?v=20270101e">
+<script src="js/desktop-layout.js?v=20270101e"></script>
 <script src="https://raw.githubusercontent.com/DART-Skyboard/leatr-ash/main/wordnet/wordnet-loader.js"></script>
 
 <style id="rd-responsive-v2">
@@ -3227,7 +3227,7 @@ header {
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"></script>
-<link rel="stylesheet" href="css/theme-backdrops.css?v=20270101d">
+<link rel="stylesheet" href="css/theme-backdrops.css?v=20270101e">
 </head>
 <script>
 (function(){
@@ -7219,6 +7219,8 @@ function detectIntent(text){
   const lc=text.toLowerCase().trim();
   // Creative requests compose; never web/disambiguation.
   if(/\b(bedtime story|story|tale|fable|poem|haiku|joke|riddle|song|lullaby)\b/.test(lc)&&/\b(tell|write|compose|make up|invent|give|sing|recite|create)\b/.test(lc)) return'creative';
+  if(/\b(what was|what is|what's) (the|that|your) (story|poem|joke) about\b/.test(lc)||/\b(continue|keep going|what happened next)\b/.test(lc)) return'personal';
+  if(/\b(what does|what do)\b[^?]*\bmean\b|\bdefine\b|\bmeaning of\b/.test(lc)) return'definition';
 
   // ── Explicitly conversational — NEVER search web ──────────────────────
   if(/^(hi|hello|hey|howdy|greetings|good\s+(morning|afternoon|evening|night))\b/.test(lc)) return'personal';
@@ -11630,6 +11632,11 @@ I’m running fully on my own LEATR v2 neural network — everything works nativ
       if (_intent.kind === 'creative' &&
           typeof _ac.composeCreative === 'function') {
         fullReply = _ac.composeCreative({ prompt: text }, _intent);
+        grammarMeta = ''; brpnMeta = '';
+      } else if (_intent.kind === 'followup' ||
+                 _intent.kind === 'definition') {
+        fullReply = _ac.composeErgoReply({ prompt: text });
+        grammarMeta = ''; brpnMeta = '';
       } else if (/may refer to:|disambiguation/i.test(fullReply) &&
                  _intent.kind !== 'definition') {
         fullReply = 'I hear you. Tell me a little more, and we ' +
@@ -26820,15 +26827,15 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
 </script>
 
 
-<script src="js/mist-module.js?v=20270101d"></script>
-<script src="js/ash-star-archive.js?v=20270101d"></script>
-<script src="js/ash-shard-module.js?v=20270101d"></script>
+<script src="js/mist-module.js?v=20270101e"></script>
+<script src="js/ash-star-archive.js?v=20270101e"></script>
+<script src="js/ash-shard-module.js?v=20270101e"></script>
 <!-- Shell 64 x-ray activity node in the real-time scene (t1622u) -->
-<script src="js/vendor/three-r128-GLTFLoader.js?v=20270101d"></script>
-<script src="js/vendor/three-r128-meshopt_decoder.js?v=20270101d"></script>
-<script src="js/shell64-node-module.js?v=20270101d"></script>
-<script src="js/reflex-map-module.js?v=20270101d"></script>
-<script src="js/hud-tools-module.js?v=20270101d"></script>
+<script src="js/vendor/three-r128-GLTFLoader.js?v=20270101e"></script>
+<script src="js/vendor/three-r128-meshopt_decoder.js?v=20270101e"></script>
+<script src="js/shell64-node-module.js?v=20270101e"></script>
+<script src="js/reflex-map-module.js?v=20270101e"></script>
+<script src="js/hud-tools-module.js?v=20270101e"></script>
 
 <script>(function(){var s=document.createElement("script");s.src="https://raw.githubusercontent.com/DART-Skyboard/leatr-ash/main/scripts/sentience-journal.js";s.async=true;s.onerror=function(){console.warn("[Autumn] sentience-journal.js unavailable");};document.head.appendChild(s);})();</script>
 <script>
@@ -29137,17 +29144,17 @@ console.info('[MantisRadar] Controller ready. URL:', MR_URL);
 </script>
 <script src="./js/autumn-tts.js?v=20260828g"></script>
 
-<script src="js/leatr-loader.js?v=20270101d" defer></script>
-<script src="js/ash-radian.js?v=20270101d" defer></script>
-<script src="js/autumn-agents-chat.js?v=20270101d" defer></script>
-<script src="js/autumn-admin-agents.js?v=20270101d" defer></script>
-<script src="js/autumn-theme-art.js?v=20270101d" defer></script>
-<script src="js/autumn-minimal.js?v=20270101d" defer></script>
-<script src="js/autumn-call.js?v=20270101d" defer></script>
-<script src="js/autumn-vad.js?v=20270101d" defer></script>
-<script src="js/autumn-latex.js?v=20270101d" defer></script>
-<script src="js/autumn-side-tabs.js?v=20270101d" defer></script>
-<script src="js/autumn-journal.js?v=20270101d" defer></script>
-<script src="js/autumn-admin-console.js?v=20270101d" defer></script>
+<script src="js/leatr-loader.js?v=20270101e" defer></script>
+<script src="js/ash-radian.js?v=20270101e" defer></script>
+<script src="js/autumn-agents-chat.js?v=20270101e" defer></script>
+<script src="js/autumn-admin-agents.js?v=20270101e" defer></script>
+<script src="js/autumn-theme-art.js?v=20270101e" defer></script>
+<script src="js/autumn-minimal.js?v=20270101e" defer></script>
+<script src="js/autumn-call.js?v=20270101e" defer></script>
+<script src="js/autumn-vad.js?v=20270101e" defer></script>
+<script src="js/autumn-latex.js?v=20270101e" defer></script>
+<script src="js/autumn-side-tabs.js?v=20270101e" defer></script>
+<script src="js/autumn-journal.js?v=20270101e" defer></script>
+<script src="js/autumn-admin-console.js?v=20270101e" defer></script>
 </body>
 </html>

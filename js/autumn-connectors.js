@@ -872,6 +872,11 @@
       var dm = text.match(/(?:what does|what do|define|definition of|meaning of)\s+["']?([^"'?.]+?)["']?(?:\s+mean)?[.?!]*$/i);
       return { kind: 'definition', term: dm ? dm[1].trim() : null };
     }
+    if (/\b(what was|what is|what's) (the|that|your) (story|poem|joke) about\b/.test(lc) ||
+        /\b(continue|keep going|and then|what happened next)\b/.test(lc) ||
+        /^(why|how so|really)\??$/.test(lc)) {
+      return { kind: 'followup' };
+    }
     if (/^(hi|hello|hey|good (morning|afternoon|evening))\b/.test(lc) ||
         /\bhow are you\b/.test(lc)) {
       return { kind: 'greeting' };
@@ -937,7 +942,78 @@
     }
     return Math.abs(h);
   }
+  var lastCreative = null;
+  function rememberCreative(intent, text) {
+    lastCreative = { form: intent.form, topic: intent.topic || null,
+      bedtime: !!intent.bedtime, text: text,
+      ts: Date.now() };
+    writeJson('autumn.lastCreative.v1', lastCreative);
+    return lastCreative;
+  }
+  function recallCreative() {
+    if (lastCreative) return lastCreative;
+    var v = readJson('autumn.lastCreative.v1');
+    if (v && v.text) lastCreative = v;
+    return lastCreative;
+  }
+  function composeFollowup(ctx) {
+    var last = recallCreative();
+    var lc = String(ctx.prompt || '').toLowerCase();
+    if (/continue|keep going|and then|what happened next/.test(lc)) {
+      if (last) {
+        return 'And so, a little later, the light they had shared ' +
+          'came back to them — every door they had visited glowed ' +
+          'softly in return, and nobody had to carry the dark ' +
+          'alone. That is where the story rests for tonight.';
+      }
+      return 'I do not have a story going yet. Shall I start one?';
+    }
+    if (last) {
+      var about = last.topic ? ('about ' + last.topic)
+        : (last.bedtime ? 'about a little blue panther named Coral ' +
+           'sharing warm starlight through a quiet valley, so ' +
+           'everyone could sleep'
+          : 'about sharing light, because light grows when you ' +
+            'share it');
+      return 'The ' + (last.form || 'story') + ' was ' + about + '.';
+    }
+    return 'We have not started a story yet in this conversation. ' +
+      'Would you like me to tell one?';
+  }
+  var CORE_DEFINITIONS = {
+    tell: 'to say something to someone, or to relate a story or ' +
+      'information',
+    story: 'an account of events, real or imagined, told to ' +
+      'entertain or teach',
+    maze: 'a network of paths or passages designed as a puzzle ' +
+      'to find a way through',
+    autumn: 'the season between summer and winter, when leaves ' +
+      'change color and fall',
+    grammar: 'the rules that govern how words are arranged to ' +
+      'make meaningful sentences',
+    use: 'to employ something for a purpose'
+  };
+  function composeDefinition(ctx, intent, webText) {
+    var term = (intent.term || '').toLowerCase()
+      .replace(/^(the|a|an)\s+/, '').trim();
+    if (CORE_DEFINITIONS[term]) {
+      return '\u201c' + term + '\u201d means ' +
+        CORE_DEFINITIONS[term] + '.';
+    }
+    if (webText && !/may refer to:|disambiguation/i.test(webText)) {
+      var first = String(webText).split(/(?<=[.!?])\s+/)[0].trim();
+      if (first) return first;
+    }
+    return 'I do not have a settled definition for \u201c' +
+      (term || 'that') + '\u201d yet. Tell me how you heard it ' +
+      'used, and we will work out its meaning together.';
+  }
   function composeCreative(ctx, intent) {
+    var text = composeCreativeInner(ctx, intent);
+    rememberCreative(intent, text);
+    return text;
+  }
+  function composeCreativeInner(ctx, intent) {
     var seed = creativeSeed(ctx, intent);
     var pick = function (arr) { return arr[seed % arr.length]; };
     var topic = intent.topic;
@@ -1016,6 +1092,10 @@
     var disambiguation = /may refer to:|disambiguation/i.test(webText);
     if (intent.kind === 'creative') {
       lines.push(composeCreative(ctx, intent));
+    } else if (intent.kind === 'followup') {
+      lines.push(composeFollowup(ctx));
+    } else if (intent.kind === 'definition') {
+      lines.push(composeDefinition(ctx, intent, webText));
     } else if (intent.kind === 'greeting') {
       lines.push(/how are you/i.test(prompt)
         ? 'Hello. I am doing well. Talking with you is the best part of ' +
@@ -1154,6 +1234,11 @@
     }
     var intent = options.intent ||
       classifyIntent(options.prompt || '');
+    if (intent.kind === 'definition' && intent.term &&
+        !options.webQuery) {
+      options = Object.assign({}, options,
+        { webQuery: intent.term + ' definition' });
+    }
     if (options.web !== false &&
         (intent.kind === 'factual' || intent.kind === 'definition') &&
         learn && typeof learn.webResearch === 'function' &&

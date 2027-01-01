@@ -34,3 +34,14 @@ c.researchAll({tokens:[],sentences:[],characters:[]},{},
   {prompt:'Tell me a story',intent:c.classifyIntent('Tell me a story')})
  .then(()=>{assert.strictEqual(webCalls,0);ok('no web research for creative');
    console.log('\n'+n+' intent-routing tests passed');});
+// context + definition (appended checks run after async above)
+setTimeout(()=>{
+  const story=c.composeErgoReply({prompt:'Tell me a bedtime story'});
+  assert(story.split(/\s+/).length<120,'short conversational story');
+  const about=c.composeErgoReply({prompt:'What was the story about?'});
+  assert(/Coral|starlight/.test(about)&&!/Once upon/.test(about),about);
+  const def=c.composeErgoReply({prompt:'What does tell mean?',
+    research:[{type:'web',payload:{extract:'Tell may refer to: a book'}}]});
+  assert(/means to say/.test(def),def);
+  console.log('ok - context follow-up + definition + short story');
+},50);
