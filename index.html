@@ -24617,6 +24617,34 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
   };
 
   // ── Manual "Save Memory Now" — with animated button states ─────────────
+  // Autumn's own journal/modules state -> private leatr-ash.
+  // Structural only; admin-gated (dartsolarpunk). Called from the same
+  // triggers as the user-vault save so either initiates BOTH syncs.
+  window._autumnSyncAshState = function() {
+    try {
+      if (typeof window._autAdminAllowed === 'function' && !window._autAdminAllowed()) return;
+      if (!window.AUTUMN_GAS_URL) return;
+      var starred = [];
+      try { starred = JSON.parse(localStorage.getItem('_as_starred') || '[]'); } catch (_e) {}
+      var journal = (window.S && window.S.journal) || [];
+      var payload = {
+        platform: 'web',
+        updated: new Date().toISOString(),
+        shardStarredContacts: starred,
+        journalEntries: journal.length,
+        journalTypes: journal.reduce(function (a, e) {
+          var t = (e && (e.type || e.trigger)) || 'entry';
+          a[t] = (a[t] || 0) + 1; return a;
+        }, {})
+      };
+      fetch(window.AUTUMN_GAS_URL, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ action: 'ashwrite', path: 'ashtree/modules/state.json',
+          uid: (window._ghAuth && window._ghAuth.username) || 'admin',
+          append: false, payload: payload, message: 'modules: web sync state' })
+      }).catch(function () {});
+    } catch (_e) {}
+  };
   window._ghAutosaveNow = function() {
     var btn = document.getElementById('gh-save-mem-btn');
     if (btn && btn.classList.contains('ash-saving')) return;
@@ -24629,6 +24657,7 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
 
     _lastSaveHash = '';
     _saveInFlight = false;
+    window._autumnSyncAshState();
 
     var token    = window._ghAuth.token;
     var username = window._ghAuth.username;
