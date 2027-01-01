@@ -108,3 +108,25 @@ setTimeout(()=>{
       console.log('ok - explicit HF connector consulted internally');
     });
 },220);
+// Live-path regressions (v=20270101f retest): stale localStorage
+// story must not override the story actually displayed in chat;
+// factual must answer direct even with a film extract as the only
+// web candidate; any-topic factual answers with no web at all.
+setTimeout(()=>{
+  store.set('autumn.lastCreative.v1', JSON.stringify({form:'bedtime story',bedtime:true,
+    text:'Once upon a time, there lived a little blue panther named Coral. She carried a pocketful of warm starlight from door to door.',
+    hero:'a little blue panther named Coral',gift:'a pocketful of warm starlight'}));
+  global.msgs=()=>[{role:'user',text:'Tell me a bedtime story'},
+    {role:'autumn',text:'Once upon a time, in a quiet valley, there lived a young gardener of the ash tree. Every evening, she carried a pouch of silver seeds from door to door, planting one wherever the ground felt bare. So everyone drifted off to sleep. The end.'}];
+  const recap=c.composeErgoReply({prompt:'What was the story about?'});
+  assert(/gardener/.test(recap)&&!/Coral/.test(recap),recap);
+  assert(/seed/.test(recap),recap);
+  delete global.msgs;
+  const film={extract:"William Shakespeare's Romeo & Juliet (stylized as Romeo + Juliet) is a 1996 romantic crime film directed by Baz Luhrmann."};
+  const ans=c.composeFactual({prompt:'Who wrote Romeo and Juliet?'},
+    c.classifyIntent('Who wrote Romeo and Juliet?'),film);
+  assert.strictEqual(ans,'William Shakespeare wrote Romeo and Juliet.');
+  const bh=c.composeErgoReply({prompt:'What is a black hole?',research:[]});
+  assert(/event horizon/.test(bh)&&!/settled answer/.test(bh),bh);
+  console.log('ok - live-path stale-recap/film/black-hole regressions');
+},320);

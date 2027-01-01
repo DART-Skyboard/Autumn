@@ -1052,7 +1052,38 @@
     }
     return { hero: hero || null, gift: gift || null, text: text };
   }
+  // The displayed chat is ground truth: if localStorage holds a
+  // stale story from an earlier session (or a write failed on
+  // quota), recap/continue must follow the last story actually
+  // shown in this conversation, never the stored one.
+  function lastStoryFromChat() {
+    try {
+      if (!global || typeof global.msgs !== 'function') return null;
+      var list = global.msgs() || [];
+      for (var i = list.length - 1; i >= 0; i--) {
+        var m = list[i];
+        if (m && m.role === 'autumn' && typeof m.text === 'string' &&
+            /Once upon a time/.test(m.text)) {
+          return m.text;
+        }
+      }
+    } catch (e) { /* chat optional */ }
+    return null;
+  }
   function recallCreative() {
+    var shown = lastStoryFromChat();
+    if (shown && (!lastCreative || lastCreative.text !== shown)) {
+      var stored = readJson('autumn.lastCreative.v1');
+      if (stored && stored.text === shown) {
+        lastCreative = stored;
+      } else {
+        lastCreative = { form: 'story', topic: null,
+          bedtime: /sleep|bedtime|good ?night/i.test(shown),
+          text: shown, hero: null, gift: null, place: null,
+          ts: Date.now() };
+      }
+      return lastCreative;
+    }
     if (lastCreative) return lastCreative;
     var v = readJson('autumn.lastCreative.v1');
     if (v && v.text) lastCreative = v;
@@ -1090,10 +1121,20 @@
         ? last.form
         : ((last.bedtime ? 'bedtime ' : '') + (last.form || 'story'));
       if (parts.hero) {
-        var about = 'about ' + parts.hero +
-          (parts.gift ? ', who carried ' + parts.gift +
-             ' from door to door and shared it wherever the ' +
-             'dark felt too heavy' : '') +
+        var giftAct = '';
+        if (parts.gift) {
+          giftAct = ', who carried ' + parts.gift +
+            (/seed/i.test(parts.gift)
+              ? ' and planted one wherever the ground felt bare'
+              : /key/i.test(parts.gift)
+                ? ' and opened kind doors wherever the dark ' +
+                  'felt too heavy'
+                : /lantern|flame/i.test(parts.gift)
+                  ? ' and lit each dark doorstep she passed'
+                  : ' from door to door and shared it wherever ' +
+                    'the dark felt too heavy');
+        }
+        var about = 'about ' + parts.hero + giftAct +
           (last.bedtime ? ', so everyone could sleep' : '');
         return 'The ' + formName + ' was ' + about + '.';
       }
@@ -1322,6 +1363,32 @@
       });
     });
     if (best && bestScore > 0) return best;
+    // Settled core facts from the static reference library, so a
+    // factual question still answers when web research returns
+    // nothing (offline, rate-limited, or no extract).
+    var CORE_FACTS = [
+      [/black holes?\b/i,
+       'A black hole is a region of space where gravity is so ' +
+       'strong that nothing, not even light, can escape once it ' +
+       'crosses the event horizon. Most form when a massive star ' +
+       'collapses at the end of its life.'],
+      [/\bphotosynthesis\b/i,
+       'Photosynthesis is how green plants turn sunlight, water, ' +
+       'and carbon dioxide into sugar for energy, releasing ' +
+       'oxygen as a by-product. It happens mainly in the leaves, ' +
+       'inside chloroplasts, and it is the source of nearly all ' +
+       'the oxygen in Earth\u2019s atmosphere.'],
+      [/\bgravity\b/i,
+       'Gravity is the attraction between masses; on Earth it ' +
+       'pulls objects toward the planet\u2019s center at about ' +
+       '9.8 meters per second squared.'],
+      [/\bthe (moon|sun|earth)\b/i, null]
+    ];
+    for (var cf = 0; cf < CORE_FACTS.length; cf++) {
+      if (CORE_FACTS[cf][1] && CORE_FACTS[cf][0].test(prompt)) {
+        return CORE_FACTS[cf][1];
+      }
+    }
     return null;
   }
   function composeErgoReply(ctx) {
