@@ -1926,6 +1926,18 @@ header{height:52px;flex-shrink:0;padding:0 16px;border-bottom:1px solid var(--bo
 .msg-edit-send:focus-visible,.msg-edit-cancel:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .msg-edit-send:active,.msg-edit-cancel:active{transform:scale(.96)}
 @media (pointer:coarse){.msg-edit-send,.msg-edit-cancel{min-height:40px;padding:10px 16px;font-size:11px}}
+/* ── Long-press / right-click message menu (no visible per-message buttons) ── */
+.msg-menu{position:fixed;z-index:12000;min-width:190px;padding:6px;border-radius:14px;
+  background:linear-gradient(160deg,rgba(20,24,34,.92),rgba(10,12,20,.94));
+  border:1px solid color-mix(in srgb,var(--cyan,#00e5ff) 35%,transparent);
+  box-shadow:0 14px 40px rgba(0,0,0,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  animation:fadeIn .15s ease}
+.msg-menu button{display:flex;align-items:center;gap:12px;width:100%;padding:11px 14px;border:0;border-radius:9px;
+  background:transparent;color:#eef2f7;font-size:15px;text-align:left;cursor:pointer;touch-action:manipulation}
+.msg-menu button:hover,.msg-menu button:focus-visible{background:rgba(255,255,255,.09);outline:none}
+.msg-menu button.danger{color:#ff6b7a}
+.msg-menu .sep{height:1px;margin:5px 10px;background:rgba(255,255,255,.14)}
+.msg-menu .ico{width:18px;text-align:center;flex:none}
 .msg-lbl{font-size:8px;color:var(--cyan);font-family:var(--font-d);margin-bottom:4px;opacity:.6;letter-spacing:1px}
 .msg-meta{font-size:9px;color:#1a3a4a;margin-top:5px;font-family:monospace}
 .msg-grammar{font-size:9px;color:rgba(0,255,204,.18);margin-top:3px;font-family:monospace;word-break:break-all;border-top:1px solid rgba(0,255,204,.05);padding-top:3px}
@@ -12867,6 +12879,85 @@ window.resubmitUserMsg = function(mid) {
     setTimeout(function(){ if(typeof window.handleSend==='function') window.handleSend(); }, 60);
   }
 };
+
+// ── Long-press / right-click message menu ────────────────────────
+// Reply (quote) / Resend / Edit / Copy / Select text / Delete.
+// No visible per-message buttons; menu appears on long-press or right-click.
+(function(){
+  var menu=null, pressTimer=null, pressX=0, pressY=0;
+  function closeMenu(){ if(menu){ menu.remove(); menu=null; } }
+  function msgText(mid, el){
+    var m=_getSessionMsgs().find(function(x){ return (x.id||'')===mid; });
+    return m ? (m.text||'') : ((el.querySelector('.msg-text-content')||{}).innerText||'');
+  }
+  function isUser(mid, el){
+    var m=_getSessionMsgs().find(function(x){ return (x.id||'')===mid; });
+    return m ? m.role==='user' : el.classList.contains('user');
+  }
+  function openMenu(mid, el, x, y){
+    closeMenu();
+    var user=isUser(mid, el);
+    menu=document.createElement('div');
+    menu.className='msg-menu'; menu.setAttribute('role','menu');
+    var items=[
+      ['reply','↩','Reply'],
+    ];
+    if(user){ items.push(['resend','↺','Resend'],['edit','✎','Edit']); }
+    items.push(['copy','⧉','Copy'],['select','▭','Select text']);
+    menu.innerHTML=items.map(function(i){
+      return '<button role="menuitem" data-act="'+i[0]+'"><span class="ico">'+i[1]+'</span>'+i[2]+'</button>';
+    }).join('')+'<div class="sep"></div>'
+      +'<button role="menuitem" class="danger" data-act="delete"><span class="ico">🗑</span>Delete</button>';
+    document.body.appendChild(menu);
+    var r=menu.getBoundingClientRect();
+    menu.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+'px';
+    menu.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+'px';
+    menu.addEventListener('click',function(e){
+      var b=e.target.closest('[data-act]'); if(!b) return;
+      var act=b.dataset.act, text=msgText(mid, el);
+      closeMenu();
+      if(act==='reply'){
+        var inp=document.getElementById('chat-input');
+        if(inp){ var q=text.split('\n').map(function(l){return '> '+l;}).join('\n');
+          inp.value=q+'\n\n'+inp.value; inp.focus();
+          try{ inp.setSelectionRange(inp.value.length,inp.value.length); }catch(_){} }
+      } else if(act==='resend'){ window.resubmitUserMsg(mid); }
+      else if(act==='edit'){ window.editUserMsg(mid); }
+      else if(act==='copy'){
+        if(navigator.clipboard) navigator.clipboard.writeText(text).catch(function(){});
+      } else if(act==='select'){
+        var t=el.querySelector('.msg-text-content');
+        if(t){ var rng=document.createRange(); rng.selectNodeContents(t);
+          var sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(rng); }
+      } else if(act==='delete'){
+        var all=_getSessionMsgs().filter(function(x){ return (x.id||'')!==mid; });
+        _setSessionMsgs(all); saveState(); renderMessages();
+      }
+    });
+  }
+  document.addEventListener('contextmenu',function(e){
+    var el=e.target.closest&&e.target.closest('[data-msg-id]');
+    if(!el||el.dataset.editing==='1') return;
+    e.preventDefault(); openMenu(el.dataset.msgId, el, e.clientX, e.clientY);
+  });
+  document.addEventListener('pointerdown',function(e){
+    var el=e.target.closest&&e.target.closest('[data-msg-id]');
+    if(!el||el.dataset.editing==='1'||e.pointerType==='mouse') return;
+    pressX=e.clientX; pressY=e.clientY;
+    clearTimeout(pressTimer);
+    pressTimer=setTimeout(function(){ openMenu(el.dataset.msgId, el, pressX, pressY); },500);
+  },{passive:true});
+  ['pointermove','pointerup','pointercancel'].forEach(function(ev){
+    document.addEventListener(ev,function(e){
+      if(ev==='pointermove'&&Math.hypot(e.clientX-pressX,e.clientY-pressY)<10) return;
+      clearTimeout(pressTimer);
+    },{passive:true});
+  });
+  document.addEventListener('click',function(e){ if(menu&&!menu.contains(e.target)) closeMenu(); });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeMenu(); });
+  document.addEventListener('scroll',closeMenu,true);
+  window._autumnMsgMenu={open:openMenu,close:closeMenu};
+})();
 
 // Legacy shim
 window.editUserMessage = function(btn) {
