@@ -18,17 +18,36 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log('FAIL:', n); } 
 ok(html.includes('css/autumn-admin-console.css'), 'console css linked');
 ok(html.includes('js/autumn-admin-console.js'), 'console js loaded');
 ok(html.includes('⚙ ADMIN CONSOLE') &&
-   html.includes('window._autOpenAdminConsole'),
-   'profile menu has ADMIN CONSOLE item');
+   html.includes('window._autToggleAdminConsole'),
+   'profile menu ADMIN CONSOLE toggles existing console');
+ok(html.includes('◈ SHELL64 CONSOLE') &&
+   html.includes('window._autOpenShell64Console'),
+   'profile menu has secondary SHELL64 CONSOLE item');
+ok(!html.includes('ENABLE ADMIN') && !html.includes('DISABLE ADMIN') &&
+   !html.includes('_autToggleAdminFlag') && !html.includes('_autSetAdminEnabled') &&
+   !html.includes('_aut_admin_enabled'),
+   'no Enable/Disable Admin toggle or stored flag anywhere');
+ok(html.includes('window._autAdminEnabled = function(){ return window._autAdminAllowed(); };'),
+   'admin enabled = identity (dartsolarpunk), always on');
+ok(html.includes('_autSyncAdminChrome'),
+   'admin chrome syncs from identity on session apply');
+ok(html.includes("'_mkTab('adm-t6','SHELL64'") ||
+   html.includes("_mkTab('adm-t6','SHELL64'"),
+   'SHELL64 tab inside existing console');
+ok(html.includes('_admRenderShell64') && html.includes('adm-shell64-panel'),
+   'shell64 tab renderer present');
+['DATA','ASH','MESSAGES','LIVE FEED','AGENTS'].forEach(function(t){
+  ok(html.includes("'"+t+"'"), 'existing console tab preserved: '+t);
+});
 const menuSrc = html.slice(html.indexOf('window._ghShowUserMenu'),
   html.indexOf('// COLFURMINE'));
-ok(menuSrc.indexOf('ADMIN CONSOLE') <
-   menuSrc.indexOf('ENABLE ADMIN') ||
-   menuSrc.indexOf('ADMIN CONSOLE') <
-   menuSrc.indexOf('_autToggleAdminFlag'),
-   'console item sits with admin items, before enable/disable');
+ok(menuSrc.includes('⚙ ADMIN CONSOLE') &&
+   !menuSrc.includes('ENABLE ADMIN') && !menuSrc.includes('DISABLE ADMIN'),
+   'single Admin Console button, no enable/disable item');
 ok(minimal.includes("'autumn-admin-console-btn': 'data'"),
    'menu button grouped under Data & Account');
+ok(minimal.includes("'autumn-shell64-console-btn': 'data'"),
+   'shell64 button grouped under Data & Account');
 ok(css.includes('var(--aut-ui-surface-fill') &&
    css.includes('backdrop-filter:blur(var(--aut-ui-blur,18px))'),
    'themed glass panel');
@@ -102,13 +121,29 @@ ok(/65\/65 shards/.test(text), 'status text ergo');
   ok((await con.runCommand('native status', global)).includes('seeded'),
      'native status command');
 
+  /* ⚙ ADMIN CONSOLE toggles EXISTING console; administration is
+   * identity-based, always enabled — nothing to enable/disable */
+  let drawerOpen = false;
+  global._autOpenAdminDrawer = () => { drawerOpen = true; return true; };
+  global._autCloseAdminDrawer = () => { drawerOpen = false; };
+  global._autAdminConsoleOpen = () => drawerOpen;
+  ok(con.toggleAdminConsole(global) === true && drawerOpen === true,
+     'admin console opens for dartsolarpunk');
+  ok(con.toggleAdminConsole(global) === false && drawerOpen === false,
+     'admin console toggles closed');
+  ok(con.toggleAdminConsole(global) === true && drawerOpen === true,
+     'admin console reopens directly');
+  ok(con.collectStatus(global).adminEnabled === true,
+     'status: administration always enabled for admin identity');
+
   /* non-admin is refused */
   global._ghAuth = { loggedIn: true, username: 'someoneelse' };
   global.AutumnConnectors.isAdmin = () => false;
   ok(con.isAdmin() === false, 'non-admin not admin');
   ok((await con.runCommand('status', global)).includes('Admin-only'),
      'commands refused for non-admin');
-  ok(con.open() === false, 'console does not open for non-admin');
+  ok(con.open(global) === false, 'admin console does not open for non-admin');
+  ok(con.openShell64Console() === false, 'shell64 console does not open for non-admin');
 
   /* guest refused too */
   global._ghAuth = { loggedIn: false };

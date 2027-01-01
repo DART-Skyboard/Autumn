@@ -23477,8 +23477,8 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
     window._ghAuth.avatar_url = data.avatar_url;
     window._ghAuth.name       = data.name || data.username;
     window._ghAuth.loggedIn   = true;
-    if (typeof window._autRestoreAdminFlag === 'function') {
-      setTimeout(function(){ window._autRestoreAdminFlag(); }, 0);
+    if (typeof window._autSyncAdminChrome === 'function') {
+      setTimeout(function(){ window._autSyncAdminChrome(); }, 0);
     }
 
     // Load user role from ACL
@@ -24148,8 +24148,8 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
       + '<div role="menuitem" style="'+_item+'"'+_hov+' onclick="window._ghShowDataSharing()">◈ USER DATA SHARING</div>'
       + '<a role="menuitem" href="https://leatr.xyz/autumn-privacy.html" target="_blank" rel="noopener" style="'+_item+'color:inherit;text-decoration:none"'+_hov+'>⬡ PRIVACY POLICY ↗</a>'
       + (_isAdmin ? _hr
-        + '<div role="menuitem" style="'+_item+'color:rgba(255,190,110,.95);font-weight:700"'+_hov+' onclick="var m=document.getElementById(\'gh-user-menu\');if(m)m.remove();window._autOpenAdminConsole&&window._autOpenAdminConsole()">⚙ ADMIN CONSOLE</div>'
-        + '<div role="menuitem" style="'+_item+'color:rgba(255,190,110,.95)"'+_hov+' onclick="window._autToggleAdminFlag()">'+(window._autAdminEnabled&&window._autAdminEnabled()?'⚙ DISABLE ADMIN':'⚙ ENABLE ADMIN')+'</div>'
+        + '<div role="menuitem" style="'+_item+'color:rgba(255,190,110,.95);font-weight:700"'+_hov+' onclick="var m=document.getElementById(\'gh-user-menu\');if(m)m.remove();window._autToggleAdminConsole&&window._autToggleAdminConsole()">⚙ ADMIN CONSOLE</div>'
+        + '<div role="menuitem" style="'+_item+'color:rgba(255,190,110,.8)"'+_hov+' onclick="var m=document.getElementById(\'gh-user-menu\');if(m)m.remove();window._autOpenShell64Console&&window._autOpenShell64Console()">◈ SHELL64 CONSOLE</div>'
         + '<div role="menuitem" style="'+_item+'"'+_hov+' onclick="window._sysBrdOpenAdmin()">⚡ SYSTEM MESSAGE</div>' : '')
       + _hr
       + '<div role="menuitem" style="'+_item+'"'+_hov+' onclick="window._openFeedback()">◈ SUBMIT FEEDBACK</div>'
@@ -24667,35 +24667,14 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
     if(rl < 60 && u !== 'dartsolarpunk') return false;
     return true;
   };
-  window._autAdminEnabled = function(){
-    if(!window._autAdminAllowed()) return false;
-    try{ return localStorage.getItem('_aut_admin_enabled')==='1'; }catch(e){ return false; }
-  };
-  window._autSetAdminEnabled = function(on){
-    if(on){
-      if(!window._autAdminAllowed()) return false;
-      try{ localStorage.setItem('_aut_admin_enabled','1'); }catch(e){}
-      window._autInjectAdminChrome();
-      if(typeof window._autStartCircuit==='function') window._autStartCircuit();
-      return true;
-    }
-    try{ localStorage.setItem('_aut_admin_enabled','0'); }catch(e){}
-    window._autRemoveAdminChrome();
-    if(typeof window._autStopCircuit==='function') window._autStopCircuit(true);
-    return false;
-  };
-  window._autToggleAdminFlag = function(){
-    var menu=document.getElementById('gh-user-menu'); if(menu) menu.remove();
-    if(!window._autAdminAllowed()) return;
-    if(window._autAdminEnabled()){
-      window._autSetAdminEnabled(false);
-    } else {
-      window._autSetAdminEnabled(true);
-      window._autOpenAdminDrawer();
-    }
-  };
-  window._autRestoreAdminFlag = function(){
-    if(window._autAdminAllowed() && (function(){ try{ return localStorage.getItem('_aut_admin_enabled')==='1'; }catch(e){ return false; } })()){
+  /* Signed in as dartsolarpunk IS the administrator — administration
+   * is always enabled for that identity. There is no Enable/Disable
+   * Admin toggle and no stored flag; every admin gate checks identity
+   * via _autAdminAllowed(). _autAdminEnabled remains only as a
+   * compatibility alias meaning exactly that. */
+  window._autAdminEnabled = function(){ return window._autAdminAllowed(); };
+  window._autSyncAdminChrome = function(){
+    if(window._autAdminAllowed()){
       window._autInjectAdminChrome();
       if(typeof window._autStartCircuit==='function') window._autStartCircuit();
     } else {
@@ -24726,7 +24705,7 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
     }catch(e){}
   };
   window._autCircuitShouldLive = function(){
-    return !document.hidden && window._autAdminEnabled && window._autAdminEnabled();
+    return !document.hidden && window._autAdminAllowed();
   };
   window._autStartCircuit = function(){
     if(window._autCircuitTimer) return;
@@ -24745,7 +24724,7 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
     window._autCircuitVisWired=true;
     document.addEventListener('visibilitychange', function(){
       if(document.hidden){ window._autStopCircuit(true); }
-      else if(window._autAdminEnabled && window._autAdminEnabled()){ window._autStartCircuit(); }
+      else if(window._autAdminAllowed()){ window._autStartCircuit(); }
     });
   };
 
@@ -24773,19 +24752,29 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
     document.removeEventListener('click', _admDrawerOut, true);
   };
   window._autOpenAdminDrawer = function(){
-    if(!window._autAdminEnabled()) return;
+    /* The real Admin Console (DATA/ASH/MESSAGES/LIVE FEED/AGENTS +
+       inbox). Signed in as dartsolarpunk = administrator, always
+       enabled; this just opens/toggles the console. */
+    if(!window._autAdminAllowed()) return false;
     window._autInjectAdminChrome();
     var ov=document.getElementById('adm-overlay');
     if(!ov) return;
     ov.classList.add('adm-open');
     if(typeof ov._autApplySavedPos==='function') ov._autApplySavedPos();
     document.addEventListener('click', _admDrawerOut, true);
+    return true;
   };
-  window._autToggleAdminDrawer = function(){
+  window._autAdminConsoleOpen = function(){
     var ov=document.getElementById('adm-overlay');
-    if(ov && ov.classList.contains('adm-open')) window._autCloseAdminDrawer();
-    else window._autOpenAdminDrawer();
+    return !!(ov && ov.classList.contains('adm-open'));
   };
+  /* ⚙ ADMIN CONSOLE buttons toggle THIS console, never the shell64 panel. */
+  window._autToggleAdminConsole = function(){
+    if(window._autAdminConsoleOpen()){ window._autCloseAdminDrawer(); return false; }
+    return window._autOpenAdminDrawer();
+  };
+  window._autOpenAdminConsole = window._autToggleAdminConsole;
+  window._autToggleAdminDrawer = window._autToggleAdminConsole;
 
   window._autCloseAdminMessages = function(){
     var msg=document.getElementById('adm-msg-overlay');
@@ -24875,6 +24864,7 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
     tabs.appendChild(_mkTab('adm-t3','MESSAGES',function(){window._admTab('feedback');}));
     tabs.appendChild(_mkTab('adm-t4','LIVE FEED',function(){window._admTab('livefeed');}));
     tabs.appendChild(_mkTab('adm-t5','AGENTS',function(){window._admTab('agents');}));
+    tabs.appendChild(_mkTab('adm-t6','SHELL64',function(){window._admTab('shell64');}));
     scrollRow.appendChild(tabs);
     hdr.appendChild(scrollRow);
     var closeBtn=document.createElement('button'); closeBtn.textContent='\u2715';
@@ -26377,22 +26367,64 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
 
   function _styleAdmTabs(tab){
     var map={data:['adm-t1','color-mix(in srgb, var(--cyan,#ffb347) 12%, transparent)','var(--cyan,#ffb347)'],ash:['adm-t2','color-mix(in srgb, var(--cyan,#00e5ff) 10%, transparent)','var(--cyan)'],feedback:['adm-t3','color-mix(in srgb, var(--cyan,#00e5ff) 10%, transparent)','var(--cyan)'],livefeed:['adm-t4','color-mix(in srgb, var(--cyan,#4fd980) 12%, transparent)','var(--cyan,#4fd980)']};
-    ['adm-t1','adm-t2','adm-t3','adm-t4','adm-t5'].forEach(function(id){var el=document.getElementById(id);if(el){el.style.background='transparent';el.style.color='color-mix(in srgb, var(--cyan,#00e5ff) 55%, transparent)';}});
+    ['adm-t1','adm-t2','adm-t3','adm-t4','adm-t5','adm-t6'].forEach(function(id){var el=document.getElementById(id);if(el){el.style.background='transparent';el.style.color='color-mix(in srgb, var(--cyan,#00e5ff) 55%, transparent)';}});
     map.agents=['adm-t5','color-mix(in srgb, var(--cyan,#00e5ff) 12%, transparent)','var(--cyan)'];
+    map.shell64=['adm-t6','color-mix(in srgb, var(--cyan,#ffb347) 12%, transparent)','var(--cyan,#ffb347)'];
     var active=map[tab];if(active){var el=document.getElementById(active[0]);if(el){el.style.background=active[1];el.style.color=active[2];}}
   }
 
+
+  /* SHELL64 tab inside the real Admin Console: journal/shell64 status
+     + commands (the newer console, as a section of his console). */
+  window._admRenderShell64 = function(host){
+    var panel=document.createElement('div'); panel.id='adm-shell64-panel';
+    panel.style.cssText='padding:8px 10px;display:flex;flex-direction:column;gap:8px';
+    var h=document.createElement('div'); h.textContent='SHELL64 \u2014 JOURNAL + INDEX';
+    h.style.cssText='font-family:var(--font-d,Orbitron,monospace);font-size:9px;letter-spacing:2.5px;color:color-mix(in srgb, var(--cyan,#ffb347) 70%, transparent)';
+    panel.appendChild(h);
+    var st=document.createElement('pre'); st.id='adm-shell64-status';
+    st.style.cssText='white-space:pre-wrap;word-break:break-word;font-family:monospace;font-size:11px;line-height:1.5;color:var(--text,#c8e6f0);margin:0';
+    var con=window.AutumnAdminConsole;
+    st.textContent=(con&&con.formatStatus)?con.formatStatus():'Shell64 console module not loaded yet.';
+    panel.appendChild(st);
+    var log=document.createElement('pre'); log.id='adm-shell64-log';
+    log.style.cssText='white-space:pre-wrap;word-break:break-word;font-family:monospace;font-size:11px;line-height:1.5;color:color-mix(in srgb, var(--text,#c8e6f0) 75%, transparent);margin:0;max-height:180px;overflow-y:auto';
+    panel.appendChild(log);
+    var row=document.createElement('div'); row.style.cssText='display:flex;gap:6px';
+    var inp=document.createElement('input'); inp.type='text'; inp.placeholder='command \u2014 try "help"';
+    inp.setAttribute('aria-label','Shell64 console command'); inp.autocomplete='off'; inp.spellcheck=false;
+    inp.style.cssText='flex:1;min-width:0;background:rgba(0,0,0,.25);border:1px solid color-mix(in srgb, var(--cyan,#00e5ff) 25%, transparent);border-radius:4px;color:var(--text,#c8e6f0);padding:6px 8px;font-size:12px';
+    var run=document.createElement('button'); run.type='button'; run.textContent='Run';
+    run.style.cssText='flex-shrink:0;background:transparent;border:1px solid color-mix(in srgb, var(--cyan,#ffb347) 45%, transparent);border-radius:4px;color:var(--cyan,#ffb347);padding:6px 12px;cursor:pointer;font-family:var(--font-d,Orbitron,monospace);font-size:10px;letter-spacing:1px';
+    var go=function(){
+      var v=inp.value.trim(); if(!v) return; inp.value='';
+      log.textContent+=(log.textContent?'\n':'')+'\u203a '+v;
+      var c=window.AutumnAdminConsole;
+      if(!c||!c.runCommand){ log.textContent+='\nShell64 console module not loaded.'; return; }
+      Promise.resolve(c.runCommand(v)).then(function(r){
+        if(r) log.textContent+='\n'+r;
+        if(c.formatStatus) st.textContent=c.formatStatus();
+        log.scrollTop=log.scrollHeight;
+      });
+    };
+    run.onclick=go;
+    inp.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); go(); } });
+    row.appendChild(inp); row.appendChild(run); panel.appendChild(row);
+    host.appendChild(panel);
+  };
+
   window._admTab=function(tab){
-    if(!window._autAdminEnabled()) return;
+    if(!window._autAdminAllowed()) return;
     window._autInjectAdminChrome();
     _styleAdmTabs(tab);
-    ['adm-ash-panel','adm-data-panel','adm-fb-panel','adm-frame','adm-msg-fb','adm-live-panel','adm-agents-panel'].forEach(function(id){ var el=document.getElementById(id); if(el && id!=='adm-msg-fb') el.remove(); });
+    ['adm-ash-panel','adm-data-panel','adm-fb-panel','adm-frame','adm-msg-fb','adm-live-panel','adm-agents-panel','adm-shell64-panel'].forEach(function(id){ var el=document.getElementById(id); if(el && id!=='adm-msg-fb') el.remove(); });
     var tok=(window._ghAuth||{}).token||'';
     var host=document.getElementById('adm-body');
     if(tab==='data'){ if(host) window._admRenderData(host); return; }
     if(tab==='feedback'){ if(host) window._admRenderFeedback(host); return; }
     if(tab==='livefeed'){ if(host) window._admRenderLiveFeed(host); return; }
     if(tab==='agents'){ if(host && typeof window._admRenderAgents==='function') window._admRenderAgents(host); return; }
+    if(tab==='shell64'){ if(host && typeof window._admRenderShell64==='function') window._admRenderShell64(host); return; }
 
     if(tab==='ash'){
       if(!host) return;
@@ -26683,16 +26715,9 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
   };
 
   window._ghOpenAdminConsole = function() {
-    /* Thin alias: enable flag + open left drawer. No fullscreen overlay. */
     if(!window._autAdminAllowed()) return;
     var menu=document.getElementById('gh-user-menu'); if(menu) menu.remove();
-    if(!window._autAdminEnabled()){
-      window._autSetAdminEnabled(true);
-      window._autOpenAdminDrawer();
-    } else {
-      window._autInjectAdminChrome();
-      window._autToggleAdminDrawer();
-    }
+    window._autToggleAdminConsole();
   };
 
   // Wire up OAuth button

@@ -1,15 +1,13 @@
-/* Autumn Admin Console — reliable access to the admin drawer plus a
- * functional console: journal / shell64 / learned / connectors status,
- * commands (shell64 learn status|sync|assemble, grammar, journal
- * optimize|reflect|sync, native, ergo), and a log.
+/* Shell64 Console + Admin Console wiring.
  *
- * Why: the profile menu only had Enable/Disable Admin; once enabled
- * there was no visible way to bring the console/drawer back up.
- * Now: ADMIN CONSOLE in the profile menu (index.html) and in the
- * Data & Account menu (button mounted beside CONNECTORS, admin only),
- * both calling window._autOpenAdminConsole(), which enables admin
- * if needed and opens this panel. The existing DATA/ASH/MESSAGES/
- * LIVE FEED/AGENTS drawer stays one click away ("Admin drawer").
+ * The user's REAL Admin Console is the existing drawer in index.html:
+ * DATA / ASH / MESSAGES (inbox for user feedback) / LIVE FEED /
+ * AGENTS. ⚙ ADMIN CONSOLE buttons (profile menu + Data & Account)
+ * toggle THAT console directly. Signed in as dartsolarpunk =
+ * administrator, always enabled; no Enable/Disable toggle exists. This module's newer
+ * journal/shell64 status+commands live as the SHELL64 tab inside
+ * that console, and as a secondary, clearly-labeled ◈ SHELL64
+ * CONSOLE panel (window._autOpenShell64Console).
  *
  * Admin-only: dartsolarpunk (window._autAdminAllowed when present).
  * Off-switch: window.AUTUMN_ADMIN_CONSOLE = false before load.
@@ -70,9 +68,7 @@
     }, null);
     return {
       admin: isAdmin(),
-      adminEnabled: safe(function () {
-        return !!(g._autAdminEnabled && g._autAdminEnabled());
-      }, false),
+      adminEnabled: isAdmin(), /* identity: dartsolarpunk = always on */
       user: safe(function () {
         return (g._ghAuth && g._ghAuth.username) || null;
       }, null),
@@ -146,7 +142,7 @@
     'journal status|optimize|reflect|sync|divergence',
     'native status|build|assemble',
     'ergo status · connectors',
-    'drawer — open the DATA/ASH admin drawer',
+    'drawer — open the Admin Console (DATA/ASH/MESSAGES/LIVE FEED/AGENTS)',
     'clear — clear log · close — close console · help'
   ].join('\n');
 
@@ -263,15 +259,45 @@
 
   function openDrawer(g) {
     g = g || global || {};
-    if (typeof g._autSetAdminEnabled === 'function' &&
-        !(g._autAdminEnabled && g._autAdminEnabled())) {
-      g._autSetAdminEnabled(true);
-    }
+    if (!isAdmin()) return false;
+    /* Administration is identity-based and always enabled for
+       dartsolarpunk — nothing to enable, no toggle state. */
     if (typeof g._autOpenAdminDrawer === 'function') {
       g._autOpenAdminDrawer();
       return true;
     }
     return false;
+  }
+
+  function adminConsoleOpen(g) {
+    g = g || global || {};
+    if (typeof g._autAdminConsoleOpen === 'function') {
+      try { return !!g._autAdminConsoleOpen(); } catch (e) { /* fall */ }
+    }
+    if (typeof document !== 'undefined') {
+      var ov = document.getElementById('adm-overlay');
+      return !!(ov && ov.classList.contains('adm-open'));
+    }
+    return false;
+  }
+
+  /* ⚙ ADMIN CONSOLE: toggle the existing DATA/ASH/MESSAGES/LIVE
+   * FEED/AGENTS console (with its inbox). */
+  function toggleAdminConsole(g) {
+    g = g || global || {};
+    if (!isAdmin()) {
+      if (g && typeof g._toast === 'function') {
+        g._toast('Admin Console is admin-only (' + ADMIN_USERNAME + ').');
+      }
+      return false;
+    }
+    if (adminConsoleOpen(g)) {
+      if (typeof g._autCloseAdminDrawer === 'function') {
+        g._autCloseAdminDrawer();
+      }
+      return false;
+    }
+    return openDrawer(g);
   }
 
   /* ---------------- panel UI (browser only) ---------------- */
@@ -320,14 +346,14 @@
 
   function buildPanel() {
     panel = el('section', 'aut-admcon');
-    panel.id = 'autumn-admin-console';
+    panel.id = 'autumn-shell64-console';
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Admin Console');
+    panel.setAttribute('aria-label', 'Shell64 Console');
     panel.hidden = true;
 
     var hdr = el('div', 'aut-admcon-hdr');
     hdr.appendChild(el('span', 'aut-admcon-grip', '⠿'));
-    hdr.appendChild(el('span', 'aut-admcon-title', '⚙ ADMIN CONSOLE'));
+    hdr.appendChild(el('span', 'aut-admcon-title', '◈ SHELL64 CONSOLE'));
     var drawerBtn = el('button', 'aut-admcon-btn', 'Admin drawer');
     drawerBtn.type = 'button';
     drawerBtn.title = 'DATA / ASH / MESSAGES / LIVE FEED / AGENTS';
@@ -343,7 +369,7 @@
     hdr.appendChild(refreshBtn);
     var closeBtn = el('button', 'aut-admcon-btn aut-admcon-close', '✕');
     closeBtn.type = 'button';
-    closeBtn.setAttribute('aria-label', 'Close Admin Console');
+    closeBtn.setAttribute('aria-label', 'Close Shell64 Console');
     closeBtn.addEventListener('click', closeConsole);
     hdr.appendChild(closeBtn);
     panel.appendChild(hdr);
@@ -440,20 +466,14 @@
     hdr.addEventListener('pointercancel', end);
   }
 
-  function openConsole() {
+  function openShell64Console() {
     if (typeof document === 'undefined') return false;
     if (!isAdmin()) {
       if (global && typeof global._toast === 'function') {
-        global._toast('Admin Console is admin-only (' +
+        global._toast('Shell64 Console is admin-only (' +
           ADMIN_USERNAME + ').');
       }
       return false;
-    }
-    /* Enabling admin also injects the drawer chrome + circuit, so
-     * the console and drawer are both reachable from here. */
-    if (typeof global._autSetAdminEnabled === 'function' &&
-        !(global._autAdminEnabled && global._autAdminEnabled())) {
-      global._autSetAdminEnabled(true);
     }
     if (!panel) buildPanel();
     panel.hidden = false;
@@ -471,7 +491,7 @@
     renderStatus();
     renderLog();
     if (!logLines.length) {
-      log('out', 'Admin Console — journal + shell64, double-redundant.\n' +
+      log('out', 'Shell64 Console — journal + shell64, double-redundant.\n' +
         formatStatus(collectStatus()) + '\nType "help" for commands.');
     }
     requestAnimationFrame(clampPanel);
@@ -484,33 +504,48 @@
     if (panel) panel.hidden = true;
   }
 
-  /* Data & Account menu button, beside CONNECTORS. Admin-only:
+  /* Data & Account menu buttons, beside CONNECTORS. Admin-only:
    * hidden until signed in as admin; auth state polled because
-   * login/logout happen without a reload. */
+   * login/logout happen without a reload. ⚙ ADMIN CONSOLE opens
+   * the existing console; ◈ SHELL64 CONSOLE is the secondary panel. */
   function mountButton() {
     if (typeof document === 'undefined' || !document.body) return false;
+    var anchor = document.getElementById('autumn-connectors-btn') ||
+      document.getElementById('hdr-key-btn');
+    if (!anchor || !anchor.parentNode) return false;
     var btn = document.getElementById('autumn-admin-console-btn');
     if (!btn) {
-      var anchor = document.getElementById('autumn-connectors-btn') ||
-        document.getElementById('hdr-key-btn');
-      if (!anchor || !anchor.parentNode) return false;
       btn = el('button', '', '⚙ ADMIN CONSOLE');
       btn.type = 'button';
       btn.id = 'autumn-admin-console-btn';
-      btn.title = 'Admin Console — journal, shell64, connectors, commands';
+      btn.title = 'Admin Console — DATA / ASH / MESSAGES inbox / LIVE FEED / AGENTS';
       if (anchor.className) btn.className = anchor.className;
-      btn.addEventListener('click', openConsole);
+      btn.addEventListener('click', function () { toggleAdminConsole(); });
       anchor.parentNode.insertBefore(btn, anchor.nextSibling);
     }
-    btn.style.display = isAdmin() ? '' : 'none';
+    var sbtn = document.getElementById('autumn-shell64-console-btn');
+    if (!sbtn) {
+      sbtn = el('button', '', '◈ SHELL64 CONSOLE');
+      sbtn.type = 'button';
+      sbtn.id = 'autumn-shell64-console-btn';
+      sbtn.title = 'Shell64 Console — journal, shell64, connectors, commands';
+      if (anchor.className) sbtn.className = anchor.className;
+      sbtn.addEventListener('click', openShell64Console);
+      btn.parentNode.insertBefore(sbtn, btn.nextSibling);
+    }
+    var show = isAdmin() ? '' : 'none';
+    btn.style.display = show;
+    sbtn.style.display = show;
     return true;
   }
 
   function install() {
     if (typeof document === 'undefined') return false;
     if (global && global.AUTUMN_ADMIN_CONSOLE === false) return false;
-    global._autOpenAdminConsole = openConsole;
-    global._autCloseAdminConsole = closeConsole;
+    global._autToggleAdminConsole = toggleAdminConsole;
+    global._autOpenAdminConsole = toggleAdminConsole;
+    global._autOpenShell64Console = openShell64Console;
+    global._autCloseShell64Console = closeConsole;
     var tries = 0;
     var timer = setInterval(function () {
       mountButton();
@@ -529,7 +564,10 @@
     collectStatus: collectStatus,
     formatStatus: formatStatus,
     runCommand: runCommand,
-    open: openConsole,
+    open: toggleAdminConsole,
+    toggleAdminConsole: toggleAdminConsole,
+    adminConsoleOpen: adminConsoleOpen,
+    openShell64Console: openShell64Console,
     close: closeConsole,
     openDrawer: openDrawer,
     mountButton: mountButton,

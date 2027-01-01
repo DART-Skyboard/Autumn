@@ -34,7 +34,7 @@ ok(src.includes("'Escape'"), 'Esc closes');
 ok(html.includes('aria-haspopup="menu"'), 'profile button aria-haspopup');
 
 /* handlers all still wired */
-for (const h of ['_ghAutosaveNow', '_ghShowDataSharing', '_autToggleAdminFlag',
+for (const h of ['_ghAutosaveNow', '_ghShowDataSharing', '_autToggleAdminConsole', '_autOpenShell64Console',
                  '_sysBrdOpenAdmin', '_openFeedback', '_openColfurmine',
                  '_ghVaultLogin', '_ghShowVaultPicker', '_ghLogout'])
   ok(src.includes('window.' + h), 'handler wired: ' + h);
@@ -71,7 +71,6 @@ function run(username, btnRect) {
     innerWidth: 1280, innerHeight: 800,
     addEventListener: () => {}, removeEventListener: () => {},
     _ghShowLogin() { window._loginShown = true; },
-    _autAdminEnabled: () => true,
   };
   const localStorage = { getItem: () => JSON.stringify({
     other: { username: 'someoneelse', saved: 2 },
@@ -96,7 +95,9 @@ ok(r.menu.innerHTML.includes('SAVE MEMORY NOW') &&
    r.menu.innerHTML.includes('SUBMIT FEEDBACK') &&
    r.menu.innerHTML.includes('SWITCH ACCOUNT') &&
    r.menu.innerHTML.includes('LOGOUT'), 'user: standard items present');
-ok(!r.menu.innerHTML.includes('DISABLE ADMIN') &&
+ok(!r.menu.innerHTML.includes('ADMIN CONSOLE') &&
+   !r.menu.innerHTML.includes('ENABLE ADMIN') &&
+   !r.menu.innerHTML.includes('DISABLE ADMIN') &&
    !r.menu.innerHTML.includes('SYSTEM MESSAGE') &&
    !r.menu.innerHTML.includes('COLFURMINE') &&
    !r.menu.innerHTML.includes('Author: L.E.A.T.R.'),
@@ -108,7 +109,10 @@ ok(parseInt(r.menu.style.top) === 700 - 520 - 8,
 ok(r.btn.attrs['aria-expanded'] === 'true', 'aria-expanded set');
 
 r = run('dartsolarpunk', bottomLeft);
-ok(r.menu.innerHTML.includes('DISABLE ADMIN') &&
+ok(r.menu.innerHTML.includes('⚙ ADMIN CONSOLE') &&
+   r.menu.innerHTML.includes('◈ SHELL64 CONSOLE') &&
+   !r.menu.innerHTML.includes('ENABLE ADMIN') &&
+   !r.menu.innerHTML.includes('DISABLE ADMIN') &&
    r.menu.innerHTML.includes('SYSTEM MESSAGE') &&
    r.menu.innerHTML.includes('COLFURMINE') &&
    r.menu.innerHTML.includes('Admin · Author: L.E.A.T.R.'),
