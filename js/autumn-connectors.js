@@ -872,6 +872,23 @@
       var dm = text.match(/(?:what does|what do|define|definition of|meaning of)\s+["']?([^"'?.]+?)["']?(?:\s+mean)?[.?!]*$/i);
       return { kind: 'definition', term: dm ? dm[1].trim() : null };
     }
+    // "Tell me what microphones are" / "What are black holes?" /
+    // "Tell me who painted it" are topic questions, not conversation:
+    // route to definition/factual research, never deflection.
+    var topicM = text.match(/^\s*(?:please\s+)?tell me\s+what\s+(.+?)\s+(are|is|was|were)\s*[.?!]*$/i) ||
+      text.match(/^\s*what\s+(are|is|was|were)\s+(.+?)\s*[.?!]*$/i);
+    if (topicM) {
+      var termRaw = (topicM[2] && /^(are|is|was|were)$/i.test(topicM[1])
+        ? topicM[2] : topicM[1]).trim();
+      if (!/^the\s/i.test(termRaw) &&
+          !/^(that|your)\s+(story|poem|joke)\b/i.test(termRaw) &&
+          !/^(you|your name|the time|the date|today)\b/i.test(termRaw)) {
+        return { kind: 'definition', term: termRaw, topic: true };
+      }
+    }
+    if (/^\s*(?:please\s+)?tell me\s+(who|why|how|when|where|which)\b/i.test(text)) {
+      return { kind: 'factual' };
+    }
     if (/\b(what was|what is|what's) (the|that|your) (story|poem|joke) about\b/.test(lc) ||
         /\b(continue|keep going|and then|what happened next)\b/.test(lc) ||
         /^(why|how so|really)\??$/.test(lc)) {
@@ -908,7 +925,7 @@
     intent.explicitSource = explicitSource(prompt);
     if (intent.kind === 'factual') {
       var m = String(prompt || '').match(
-        /^\s*who\s+(wrote|authored|composed|painted|created|invented|discovered|founded|directed)\s+(.+?)[.?!]*\s*$/i);
+        /^\s*(?:tell me\s+)?who\s+(wrote|authored|composed|painted|created|invented|discovered|founded|directed)\s+(.+?)[.?!]*\s*$/i);
       if (m) {
         intent.factualForm = 'creator';
         intent.verb = m[1].toLowerCase();
@@ -930,7 +947,7 @@
       case 'creative':
         plan = ['static', 'journal', 'native', 'ergo']; break;
       case 'definition':
-        plan = ['static', 'web', 'native']; break;
+        plan = ['static', 'web', 'native', 'journal', 'ergo']; break;
       case 'factual':
         plan = ['static', 'web', 'native', 'journal', 'ergo']; break;
       case 'followup':
@@ -962,7 +979,8 @@
         (intent.verb === 'directed' ? 'director' : 'author written by');
     }
     var q = String(prompt || '')
-      .replace(/^\s*(please\s+)?(what|why|how|when|where|who|which|can|could|do|does|is|are|explain|describe|tell me about)\b/i, '')
+      .replace(/^\s*(?:please\s+)?tell me\s+what\s+(.+?)\s+(?:are|is|was|were)\s*[.?!]*$/i, '$1')
+      .replace(/^\s*(please\s+)?(what|why|how|when|where|who|which|can|could|do|does|is|are|explain|describe|tell me about|tell me)\b/i, '')
       .replace(/\b(use|using)\s+(the\s+)?(hugging ?face\s+)?(connector|ergo)\b/gi, '')
       .replace(/[?!.]+$/g, '').trim();
     return q || String(prompt || '').trim();
@@ -1160,16 +1178,86 @@
       'make meaningful sentences',
     use: 'to employ something for a purpose'
   };
+  // Settled core topics: full grammatical sentences, plural-aware,
+  // so "Tell me what microphones are" answers directly on either
+  // toggle path without web research or cards.
+  var CORE_TOPICS = {
+    microphone: 'A microphone is a device that converts sound ' +
+      'into an electrical signal, so voices and music can be ' +
+      'recorded, amplified, or transmitted.',
+    microphones: 'Microphones are devices that convert sound ' +
+      'into electrical signals, so voices and music can be ' +
+      'recorded, amplified, or transmitted.',
+    photosynthesis: 'Photosynthesis is how green plants turn ' +
+      'sunlight, water, and carbon dioxide into sugar for ' +
+      'energy, releasing oxygen as a by-product.',
+    gravity: 'Gravity is the attraction between masses; on ' +
+      'Earth it pulls objects toward the planet\u2019s center at ' +
+      'about 9.8 meters per second squared.',
+    'black hole': 'A black hole is a region of space where ' +
+      'gravity is so strong that nothing, not even light, can ' +
+      'escape once it crosses the event horizon.',
+    'black holes': 'Black holes are regions of space where ' +
+      'gravity is so strong that nothing, not even light, can ' +
+      'escape once it crosses the event horizon.'
+  };
+  function singularTerm(term) {
+    if (/ies$/.test(term)) return term.slice(0, -3) + 'y';
+    if (/(s|x|z|ch|sh)es$/.test(term)) return term.slice(0, -2);
+    if (/s$/.test(term) && !/ss$/.test(term)) return term.slice(0, -1);
+    return term;
+  }
+  // Subject-verb agreement normalization for research extracts:
+  // "Microphones is a device that converts..." becomes
+  // "Microphones are devices that convert...".
+  function normalizeAgreement(text, term) {
+    var out = String(text || '');
+    var t = String(term || '').toLowerCase().trim();
+    if (!t) return out;
+    var plural = /s$/.test(t) && !/ss$/.test(t) &&
+      !/^(this|news|physics|mathematics)$/.test(t);
+    var esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (plural) {
+      out = out.replace(new RegExp('\\b(' + esc + ')\\s+(is|was|has)\\b', 'i'),
+        function (m, subj, verb) {
+          return subj + ' ' + ({ is: 'are', was: 'were', has: 'have' })[verb.toLowerCase()];
+        });
+      out = out.replace(/\b(are|were)\s+(a|an)\s+([a-z]+)\b/i,
+        function (m, verb, art, noun) {
+          var pl = /y$/.test(noun) && !/[aeiou]y$/.test(noun)
+            ? noun.slice(0, -1) + 'ies'
+            : (/(s|x|z|ch|sh)$/.test(noun) ? noun + 'es' : noun + 's');
+          return verb + ' ' + pl;
+        });
+      out = out.replace(/\b(devices|things|objects|instruments)\s+that\s+([a-z]+)s\b/i,
+        function (m, noun, verb) {
+          return /ss$/.test(verb + 's') ? m : noun + ' that ' + verb;
+        });
+    } else {
+      out = out.replace(new RegExp('\\b(' + esc + ')\\s+(are|were|have)\\b', 'i'),
+        function (m, subj, verb) {
+          return subj + ' ' + ({ are: 'is', were: 'was', have: 'has' })[verb.toLowerCase()];
+        });
+    }
+    return out;
+  }
   function composeDefinition(ctx, intent, webText) {
     var term = (intent.term || '').toLowerCase()
-      .replace(/^(the|a|an)\s+/, '').trim();
+      .replace(/^(the|a|an)\s+/, '').replace(/[.?!]+$/, '').trim();
+    if (CORE_TOPICS[term]) return CORE_TOPICS[term];
+    if (CORE_TOPICS[singularTerm(term)] && !intent.topic) {
+      return CORE_TOPICS[singularTerm(term)];
+    }
     if (CORE_DEFINITIONS[term]) {
       return '\u201c' + term + '\u201d means ' +
         CORE_DEFINITIONS[term] + '.';
     }
     if (webText && !/may refer to:|disambiguation/i.test(webText)) {
       var first = String(webText).split(/(?<=[.!?])\s+/)[0].trim();
-      if (first) return first;
+      if (first) return normalizeAgreement(first, term);
+    }
+    if (CORE_TOPICS[singularTerm(term)]) {
+      return normalizeAgreement(CORE_TOPICS[singularTerm(term)], term);
     }
     return 'I do not have a settled definition for \u201c' +
       (term || 'that') + '\u201d yet. Tell me how you heard it ' +
@@ -1283,7 +1371,8 @@
     'the great gatsby': 'F. Scott Fitzgerald',
     'to kill a mockingbird': 'Harper Lee',
     '1984': 'George Orwell',
-    'nineteen eighty four': 'George Orwell'
+    'nineteen eighty four': 'George Orwell',
+    'mona lisa': 'Leonardo da Vinci'
   };
   function creatorVerbPhrase(verb) {
     return { wrote: 'wrote', authored: 'wrote', composed: 'composed',
@@ -1313,9 +1402,7 @@
         return m;
       }).trim();
       var key = subject.toLowerCase()
-        .replace(/^(the)\s+/, function (m, p1, off, s) {
-          return CORE_CREATORS[s] ? '' : m;
-        }).replace(/[^a-z0-9\u2019 ]+/g, ' ')
+        .replace(/^(the)\s+/, '').replace(/[^a-z0-9\u2019 ]+/g, ' ')
         .replace(/\s+/g, ' ').trim();
       var core = CORE_CREATORS[key] ||
         CORE_CREATORS['the ' + key] || null;
@@ -1362,7 +1449,10 @@
         if (score > bestScore) { bestScore = score; best = s; }
       });
     });
-    if (best && bestScore > 0) return best;
+    if (best && bestScore > 0) {
+      return normalizeAgreement(best,
+        (intent.term || '').toLowerCase());
+    }
     // Settled core facts from the static reference library, so a
     // factual question still answers when web research returns
     // nothing (offline, rate-limited, or no extract).
@@ -1382,6 +1472,13 @@
        'Gravity is the attraction between masses; on Earth it ' +
        'pulls objects toward the planet\u2019s center at about ' +
        '9.8 meters per second squared.'],
+      [/\bsky\b[^.]*\bblue\b|\bblue\b[^.]*\bsky\b/i,
+       'The sky looks blue because air molecules scatter blue ' +
+       'sunlight in all directions more strongly than other ' +
+       'colors \u2014 an effect called Rayleigh scattering. ' +
+       'That scattered blue light reaches your eyes from every ' +
+       'part of the sky.'],
+      [/\bmicrophones?\b/i, CORE_TOPICS.microphones],
       [/\bthe (moon|sun|earth)\b/i, null]
     ];
     for (var cf = 0; cf < CORE_FACTS.length; cf++) {
@@ -2121,8 +2218,10 @@
     sourcePlan: sourcePlan,
     researchQuery: researchQuery,
     composeFactual: composeFactual,
+    normalizeAgreement: normalizeAgreement,
     creativeParts: creativeParts,
     composeCreative: composeCreative,
+    composeDefinition: composeDefinition,
     composeDebugDetails: composeDebugDetails,
     debugDetailsEnabled: debugDetailsEnabled,
     setDebugDetailsEnabled: setDebugDetailsEnabled,

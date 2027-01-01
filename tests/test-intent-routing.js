@@ -130,3 +130,48 @@ setTimeout(()=>{
   assert(/event horizon/.test(bh)&&!/settled answer/.test(bh),bh);
   console.log('ok - live-path stale-recap/film/black-hole regressions');
 },320);
+// Any-topic parity (v=20270101h): "tell me what X are/is" topic
+// intent on both toggle paths (composeErgoReply = toggle ON socket;
+// classifyIntent+composeFactual/Definition = toggle OFF main chat),
+// agreement normalization, no deflection, no cards when routed.
+setTimeout(()=>{
+  const cases=[
+    ['Tell me what microphones are',/Microphones are devices that convert sound/],
+    ['What are microphones?',/Microphones are devices/],
+    ['Tell me about photosynthesis',/Photosynthesis is how green plants/],
+    ['What is gravity?',/Gravity is the attraction between masses/],
+    ['Who painted the Mona Lisa?',/Leonardo da Vinci painted the Mona Lisa/],
+    ['Tell me who painted the Mona Lisa',/Leonardo da Vinci painted/],
+    ['Why is the sky blue?',/Rayleigh scattering/],
+    ['Tell me a joke',/\?/],
+    ['Write a poem about rain',/rain/],
+    ['Tell me about black holes',/black hole is a region of space/i]];
+  for(const [q,re] of cases){
+    const i=c.classifyIntent(q);
+    assert(i.kind!=='conversation',q+' -> '+i.kind);
+    const on=c.composeErgoReply({prompt:q,research:[]});
+    assert(re.test(on),q+' ON: '+on);
+    assert(!/I hear you|settled answer|may refer to/.test(on),q+' deflects: '+on);
+    // toggle OFF path composes from same intent
+    const off=i.kind==='definition'
+      ? c.composeDefinition({prompt:q},i,'')
+      : i.kind==='creative' ? c.composeCreative({prompt:q},i)
+      : c.composeFactual({prompt:q},i,{extract:''});
+    assert(off&&re.test(off),q+' OFF: '+off);
+  }
+  assert.strictEqual(
+    c.normalizeAgreement('Microphones is a device that converts sound.','microphones'),
+    'Microphones are devices that convert sound.');
+  const webDef=c.composeDefinition({prompt:'Tell me what microphones are'},
+    c.classifyIntent('Tell me what microphones are'),
+    'Microphones is a device that converts sound into a signal.');
+  assert(/Microphones are devices/.test(webDef),webDef);
+  // index.html: intent-routed replies never carry media cards,
+  // and detectIntent researches tell-me-what topics (toggle OFF).
+  const idx=require('fs').readFileSync(__dirname+'/../index.html','utf8');
+  assert(/media: \(_explicitMediaRequest && !_intentRouted\)/.test(idx),
+    'cards suppressed for intent-routed replies');
+  assert(/tell me\\s\+\(what\|who\|why/.test(idx),'detectIntent tell-me-what');
+  assert(/20270101h/.test(idx)&&!/20270101g/.test(idx),'cache-bust h');
+  console.log('ok - any-topic parity, agreement, no-cards (v=h)');
+},420);
