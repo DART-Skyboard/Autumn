@@ -539,5 +539,13 @@
   };
 })();
 
-  // Merged scene auto-on.
-  setTimeout(function(){ try{ window.reflexMapToggle(); }catch(e){} }, 1200);
+  // Merged scene auto-on: retry until the tree actually shows
+  // (scene may not exist yet at first attempt — reflex must come
+  // through, never silently stay hidden).
+  var _rmTries = 0;
+  var _rmTimer = setInterval(function(){
+    _rmTries++;
+    try{ window.reflexMapToggle(); }catch(e){}
+    if ((window._brpnMindMapGroup && window._brpnMindMapGroup.visible) ||
+        _rmTries > 40) clearInterval(_rmTimer);
+  }, 600);
