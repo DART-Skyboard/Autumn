@@ -594,6 +594,14 @@
 
     // BroadcastChannel relay
     if(_bc) try{ _bc.postMessage(ev); }catch(e){}
+
+    // Auto-hide the module: the realtime scene stays open/processing
+    // and the shard is visible travelling to its contacts.
+    setTimeout(function(){
+      var ov=document.getElementById('as-overlay');
+      if(ov)ov.classList.remove('as-open');
+      if(typeof AS!=='undefined')AS.open=false;
+    },900);
   }
 
   // ── Receive / Poll ─────────────────────────────────────────────────────────

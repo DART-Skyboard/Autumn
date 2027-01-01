@@ -1083,8 +1083,16 @@
     _cube.pathMeshes.forEach(function(m){ m.material.opacity=0; });
   };
 
+  function _mistAutoHide(){
+    setTimeout(function(){
+      MIST.open=false;
+      var ov=document.getElementById('mist-overlay');
+      if(ov)ov.classList.remove('mist-open');
+      document.removeEventListener('click',_out,true);
+    },900);
+  }
   window.mistSigmaSolve=function(){
-    if(MIST.viewMode==='cube'){ mistCubeSigmaSolve(); _phaseSend(MIST.activeMaze); return; }
+    if(MIST.viewMode==='cube'){ mistCubeSigmaSolve(); _phaseSend(MIST.activeMaze); _mistAutoHide(); return; }
     var maze=MIST.mazes[MIST.activeMaze];
     if(!maze)return;
     var sol=solveMaze(maze);
@@ -1094,6 +1102,7 @@
       _renderMaze(maze,sol);
       _ss('✓ PATH');
       setTimeout(function(){_phaseSend(MIST.activeMaze);},260);
+      _mistAutoHide();
     }
   };
   window.mistNewMazeAny=function(){
@@ -1436,6 +1445,38 @@
     fireAshStar({thought:thought, emotionVertical:ev, toUids:'all', color:0x00d4ff});
   }
 
+  // Autumn decides whether/when + targeting: anyone / group / everyone
+  // active. A journal thought goes to everyone; without one she may
+  // send narrower, or hold it. Returns null = held.
+  function _ashStarDecision(hasThought){
+    var live=_connectedUids();
+    if(!live.length) return [];
+    if(hasThought) return live;
+    var r=Math.random();
+    if(r<0.25) return null;
+    if(r<0.5) return [live[Math.floor(Math.random()*live.length)]];
+    if(r<0.75){
+      var shuffled=live.slice().sort(function(){return Math.random()-.5;});
+      return shuffled.slice(0,Math.max(1,Math.floor(live.length/2)));
+    }
+    return live;
+  }
+  window._ashStarDecision=_ashStarDecision;
+  window.autumnRequestStar=function(){
+    var eng=window.AutumnGrammarEngine&&window.AutumnGrammarEngine._engine;
+    var thought='';
+    if(eng&&eng.asjc&&typeof eng.asjc.readRecent==='function'){
+      var recent=eng.asjc.readRecent(10);
+      for(var i=recent.length-1;i>=0;i--){
+        if((recent[i].type==='autonomous_thought'||recent[i].trigger==='network_reflection')
+           &&recent[i].thought&&recent[i].thought.length>=30){ thought=recent[i].thought; break; }
+      }
+    }
+    var targets=_ashStarDecision(!!thought);
+    if(targets===null) return false; // she held it this time
+    fireAshStar({thought:thought,toUids:targets.length?targets:'all',force:true});
+    return true;
+  };
   function _autumnJournalWatch() {
     var NOW=Date.now();
     if(NOW-_autumnLastJournalCheck<20000) return;

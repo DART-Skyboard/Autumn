@@ -309,7 +309,8 @@
         'text-shadow:0 0 7px color-mix(in srgb, var(--cyan,#00e5ff) 45%, transparent)}',
       '.astar-sub{font-family:var(--font-d,monospace);font-size:.27rem;letter-spacing:2px;',
         'color:color-mix(in srgb, var(--cyan,#00e5ff) 40%, transparent)}',
-      '#astar-save-all{margin-left:auto;background:transparent;border:1px solid color-mix(in srgb, var(--cyan,#00e5ff) 45%, transparent);',
+      '#astar-send{margin-left:auto;background:transparent;border:1px solid rgba(232,195,106,.55);color:#e8c36a;padding:3px 8px;border-radius:3px;cursor:pointer;font-family:var(--font-d,monospace);font-size:.28rem;letter-spacing:1px}',
+      '#astar-save-all{background:transparent;border:1px solid color-mix(in srgb, var(--cyan,#00e5ff) 45%, transparent);',
         'color:var(--cyan,#00e5ff);padding:2px 6px;border-radius:3px;cursor:pointer;font-family:var(--font-d,monospace);',
         'font-size:.24rem;letter-spacing:1px;white-space:nowrap;flex-shrink:0}',
       '#astar-save-all:disabled{opacity:.45;cursor:default}',
@@ -369,6 +370,7 @@
         '<div id="astar-head-row">',
           '<span class="astar-lbl">✦ ASH STAR</span>',
           '<span class="astar-sub">ARCHIVE</span>',
+          '<button id="astar-send" type="button">⬡ SEND STAR</button>',
           '<button id="astar-save-all" type="button">⬡ SAVE ALL</button>',
           '<button id="astar-x" type="button">✕</button>',
         '</div>',
@@ -379,6 +381,27 @@
     document.body.appendChild(ov);
     var xb=document.getElementById('astar-x');
     if(xb) xb.onclick=function(e){ e.stopPropagation(); astarToggle(); };
+    var sendb=document.getElementById('astar-send');
+    if(sendb) sendb.onclick=function(e){
+      e.stopPropagation();
+      // Request only — Autumn decides whether/when and who it goes to
+      // (anyone / a group / everyone active), from her journal thinking.
+      var sent=(typeof window.autumnRequestStar==='function')
+        ? window.autumnRequestStar() : false;
+      var toast=document.getElementById('astar-toast');
+      if(toast){
+        toast.textContent=sent?'✦ AUTUMN SENT IT':'✦ AUTUMN HELD IT THIS TIME';
+        toast.classList.add('show');
+        setTimeout(function(){toast.classList.remove('show');},2600);
+      }
+      // Auto-hide: scene stays open/processing, star visible travelling.
+      setTimeout(function(){
+        open=false;
+        var ov2=document.getElementById('astar-overlay');
+        if(ov2)ov2.classList.remove('astar-open');
+        document.removeEventListener('click',_out,true);
+      },900);
+    };
     var sab=document.getElementById('astar-save-all');
     if(sab) sab.onclick=function(e){ e.stopPropagation(); _saveAll(); };
     _updateSaveAll();
