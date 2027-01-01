@@ -446,6 +446,59 @@
     ].join('\n');
     document.head.appendChild(s);
   }
+  /* Auto-generate from background: sample loaded art (image or
+   * video frame, else backdrop video), derive colours for every
+   * theming option, apply live; user tweaks after, SAVE persists. */
+  function sampleBackground() {
+    var el = document.getElementById('aut-art-image') ||
+      document.getElementById('aut-art-video') ||
+      document.getElementById('backdrop-video');
+    if (!el) return null;
+    try {
+      var W = 64, H = 64;
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      var cx = cv.getContext('2d');
+      cx.drawImage(el, 0, 0, W, H);
+      var d = cx.getImageData(0, 0, W, H).data;
+      var buckets = {}, vivid = null, vividScore = -1;
+      var dark = null, darkScore = -1, mid = null, midScore = -1;
+      for (var i = 0; i < W * H; i++) {
+        var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+        var key = [r >> 4, g >> 4, b >> 4].join(',');
+        buckets[key] = (buckets[key] || 0) + 1;
+        var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        var sat = mx ? (mx - mn) / mx : 0, lumv = (r + g + b) / 765;
+        var hex = '#' + [r, g, b].map(function (v) {
+          return ('0' + v.toString(16)).slice(-2); }).join('');
+        var vs = sat * (1 - Math.abs(lumv - 0.55));
+        if (vs > vividScore) { vividScore = vs; vivid = hex; }
+        var ds = (1 - lumv) * 0.7 + sat * 0.3;
+        if (ds > darkScore) { darkScore = ds; dark = hex; }
+        var ms = (1 - Math.abs(lumv - 0.35)) + sat * 0.4;
+        if (ms > midScore) { midScore = ms; mid = hex; }
+      }
+      var top = Object.keys(buckets).sort(function (a, b) {
+        return buckets[b] - buckets[a]; })[0].split(',').map(Number);
+      var dominant = '#' + top.map(function (v) {
+        return ('0' + (v * 16 + 8).toString(16)).slice(-2); }).join('');
+      return { dominant: dominant, dark: dark, mid: mid, vivid: vivid };
+    } catch (e) { return null; }
+  }
+  function generateFromBackground() {
+    var sm = sampleBackground();
+    if (!sm) return null;
+    var bg1 = mixHex(sm.dark, '#000000', 0.35);
+    var bg2 = mixHex(sm.mid, sm.dark, 0.45);
+    var accent = sm.vivid;
+    var ui = uiDefaults({ bg1: bg1, bg2: bg2, accent: accent });
+    ui.surface = mixHex(sm.dark, '#000000', 0.2);
+    ui.surface2 = mixHex(sm.mid, sm.dark, 0.35);
+    ui.button = mixHex(sm.vivid, sm.dark, 0.35);
+    ui.button2 = mixHex(sm.dominant, sm.dark, 0.3);
+    ui.glow = sm.vivid;
+    ui.border = mixHex(sm.vivid, '#ffffff', 0.25);
+    return { bg1: bg1, bg2: bg2, accent: accent, ui: ui };
+  }
   function overlay() {
     var ov = document.getElementById('aut-ta-ov');
     if (!ov) {
@@ -501,6 +554,7 @@
         return field('data-pick', f[0], f[1], f[2]) + '<input type="hidden" id="aut-pe-' + f[0] + '" value="' + esc(f[2]) + '">';
       }).join('') + '</div>' +
       '<div class="sec">THEME CARD — OPACITY, GRADIENT + ALL SURFACES</div>' + '<div class="row"><button data-uion="0">THEME DEFAULT</button><button data-uion="1">CUSTOM</button></div>' +
+      '<div class="row"><button id="aut-pe-autogen">✦ AUTO-GENERATE FROM BACKGROUND</button></div>' +
       '<div id="aut-pe-ui">' +
       '<div class="sub">UI SURFACE · PANELS, SIDEBAR, CARDS, MODALS, CHAT</div><div class="row cp-fields">' +
         field('data-uipick', 'surface', 'SURFACE', ui.surface) + '<span class="grad-only">' + field('data-uipick', 'surface2', 'SURFACE 2', ui.surface2) + '</span></div>' +
@@ -551,6 +605,15 @@
     box.querySelectorAll('[data-uistyle]').forEach(function (b) { b.onclick = function () { ui.style = b.getAttribute('data-uistyle'); touch(); }; });
     box.querySelectorAll('[data-uidir]').forEach(function (b) { b.onclick = function () { ui.angle = +b.getAttribute('data-uidir'); touch(); }; });
     ['angle', 'opacity', 'blur', 'buttonOpacity', 'panelOpacity', 'ashOpacity', 'ashButtonOpacity'].forEach(function (k) { box.querySelector('#aut-pe-' + k).oninput = function () { ui[k] = +this.value; touch(); }; });
+    box.querySelector('#aut-pe-autogen').onclick = function () {
+      var gen = generateFromBackground();
+      if (!gen) { msg('No background art loaded to sample yet — add art first.'); return; }
+      box.querySelector('#aut-pe-bg1').value = gen.bg1;
+      box.querySelector('#aut-pe-bg2').value = gen.bg2;
+      box.querySelector('#aut-pe-acc').value = gen.accent;
+      ui = gen.ui; paintUI(); live();
+      msg('Generated from your background — tweak anything, then SAVE + USE to keep it.');
+    };
     box.querySelector('#aut-pe-uireset').onclick = function () { ui = uiDefaults({ bg1: val('#aut-pe-bg1'), bg2: val('#aut-pe-bg2'), accent: val('#aut-pe-acc') }); paintUI(); live(); };
     box.querySelector('#aut-pe-prev').onclick = live;
     box.querySelector('#aut-pe-save').onclick = function () { var p = saveCustom(val('#aut-pe-name'), val('#aut-pe-bg1'), val('#aut-pe-bg2'), val('#aut-pe-acc'), d.id, ui); applyCustom(p); openPalette(p); };
