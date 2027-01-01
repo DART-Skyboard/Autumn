@@ -12,7 +12,7 @@
     cube: null, fps: 60, frames: 0, last: 0, quality: 2, frameMs: 16, skip: 0,
     converted: new WeakSet(), shellPulse: [0, 0, 0], t: 0 };
   var SHELL_COLORS = [0x00ffcc, 0x0088ff, 0xff4466];
-  var SHELL_RADII = [1.45, 1.08, 0.72]; // smaller orb: less fill-rate, less washout
+  var SHELL_RADII = [1.18, 0.90, 0.62]; // scale cap: orb never fills scene // smaller orb: less fill-rate, less washout
 
   var FRAG = [
     'precision highp float;',
@@ -36,8 +36,8 @@
     ' col=col*(2.51*col+0.03)/(col*(2.43*col+0.59)+0.14);'
     ,' float lum=dot(col,vec3(0.299,0.587,0.114));'
     ,' col=clamp(mix(vec3(lum),col,1.35),0.0,0.82);',
-    ' float a=uOpacity*(0.16+fres*0.42+wrap*0.10);',
-    ' gl_FragColor=vec4(col,clamp(a,0.0,0.55)); }'
+    ' float a=uOpacity*(0.55+fres*0.95+wrap*0.35);',
+    ' gl_FragColor=vec4(col,clamp(a,0.0,0.62)); }'
   ].join('\n');
   var VERT = [
     'varying vec3 vN; varying vec3 vWp; varying vec2 vUv;',
@@ -91,8 +91,8 @@
             blending: THREE.NormalBlending, depthWrite: false });
           return lm;
         }
-        var op = m.wireframe ? 0.28
-          : Math.min(0.45, (m.opacity != null ? m.opacity : 0.7) * 0.55);
+        var op = m.wireframe ? 0.38
+          : Math.min(0.52, Math.max(0.30, (m.opacity != null ? m.opacity : 0.7) * 0.7));
         return liquidFor(hex, op);
       });
       obj.material = Array.isArray(obj.material) ? out : out[0];
@@ -107,16 +107,16 @@
     SHELL_RADII.forEach(function (r, i) {
       var mesh = new THREE.Mesh(
         new THREE.SphereGeometry(r, 24, 16),
-        liquidMat(SHELL_COLORS[i], 0.10 + i * 0.04,
+        liquidMat(SHELL_COLORS[i], 0.34 - i * 0.04,
           SHELL_COLORS[(i + 1) % 3], 0.3 + i * 0.25));
       mesh.name = 'liquid-shell-' + i;
-      mesh.renderOrder = 1;
+      mesh.renderOrder = 3 - i; // inner first, outer last: correct alpha sort
       group.add(mesh);
       state.shells.push(mesh);
     });
     // Session cube: transparent liquid cube around the maze core.
     state.cube = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9),
-      liquidMat(0x66e0ff, 0.12, 0xffd959, 0.8));
+      liquidMat(0x66e0ff, 0.28, 0xffd959, 0.8));
     state.cube.name = 'liquid-session-cube';
     group.add(state.cube);
     // Signal curves between shell layers + travelling pulses:
@@ -137,7 +137,7 @@
       group.add(tube);
       state.curves.push(curve);
       var pulse = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8),
-        liquidFor(SHELL_COLORS[(c + 1) % 3], 0.6));
+        liquidFor(SHELL_COLORS[(c + 1) % 3], 0.8));
       group.add(pulse);
       state.pulses.push({ mesh: pulse, curve: curve,
         speed: 0.10 + (c % 5) * 0.03, off: c / 6, shell: c % 3 });
@@ -164,7 +164,9 @@
       state.curves = []; build(scene); }
     // Tree reflex visible: keep retrying until the group shows.
     var tree = global._brpnMindMapGroup;
-    if (!tree || !tree.visible) {
+    if ((!tree || !tree.visible) && state.treeTries < 6 &&
+        now - (state.treeLast || 0) > 2000) {
+      state.treeLast = now; state.treeTries = (state.treeTries || 0) + 1;
       if (typeof global.reflexMapToggle === 'function') {
         try { global.reflexMapToggle(); } catch (e) {}
       }
@@ -257,7 +259,7 @@
     }
     // Liquefy everything else (tree stems/neurons, cube maze walls
     // + solve path, session orbs, module geometry) — throttled.
-    if ((state.frames & 63) === 0) liquefy(scene);
+    if (now - (state.liqLast || 0) > 4000) { state.liqLast = now; liquefy(scene); }
     Object.keys(matCache).forEach(function (k) {
       matCache[k].uniforms.uTime.value = state.t;
       matCache[k].uniforms.uEnergy.value = energy;
@@ -268,9 +270,13 @@
     tick(now || performance.now());
     requestAnimationFrame(loop);
   }
-  if (typeof requestAnimationFrame === 'function') {
-    requestAnimationFrame(loop);
-  }
+  // Defer start past page init so scene build never blocks arrival.
+  function start() { requestAnimationFrame(loop); }
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(start, { timeout: 1500 });
+  } else if (typeof setTimeout === 'function') {
+    setTimeout(start, 600);
+  } else { start(); }
   global.AutumnLiquidScene = { tick: tick, liquefy: liquefy,
     state: state };
 })(typeof window !== 'undefined' ? window : globalThis);
