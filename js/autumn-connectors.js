@@ -527,25 +527,35 @@
     style.textContent = [
       '.autumn-connectors-btn{cursor:pointer}',
       '.autumn-connectors-btn--fixed{position:fixed;right:16px;bottom:16px;z-index:99998;',
-      ' padding:8px 14px;border-radius:8px;border:1px solid rgba(255,179,71,.5);',
-      ' background:rgba(20,16,8,.92);color:rgba(255,179,71,.95);font:600 12px system-ui,sans-serif;',
-      ' letter-spacing:.08em}',
+      ' padding:8px 14px;border-radius:8px;border:1px solid var(--aut-ui-btn-border,var(--border,rgba(0,255,204,.35)));',
+      ' background:var(--aut-ui-btn-fill,var(--panel,rgba(6,16,32,.72)));color:var(--aut-ui-btn-ink,var(--text,#c8e6f0));',
+      ' backdrop-filter:blur(var(--aut-ui-blur,18px));-webkit-backdrop-filter:blur(var(--aut-ui-blur,18px));',
+      ' font:600 12px system-ui,sans-serif;letter-spacing:.08em}',
       '.autumn-connectors-panel{position:fixed;top:56px;right:16px;z-index:99999;width:min(430px,calc(100vw - 32px));',
-      ' max-height:calc(100vh - 80px);overflow:auto;border-radius:12px;padding:14px 16px;',
-      ' background:rgba(16,14,10,.97);color:#f2e9d8;border:1px solid rgba(255,179,71,.35);',
-      ' box-shadow:0 18px 50px rgba(0,0,0,.55);font:13px/1.5 system-ui,sans-serif}',
-      '.autumn-connectors-panel h3{margin:0 0 4px;font-size:13px;letter-spacing:.12em;color:rgba(255,179,71,.95)}',
-      '.autumn-connectors-panel h4{margin:14px 0 4px;font-size:12px;letter-spacing:.06em}',
-      '.autumn-connectors-panel a{color:#ffd28a;word-break:break-all}',
-      '.autumn-connectors-panel .ac-note{opacity:.75;font-size:12px}',
-      '.autumn-connectors-panel .ac-status{font-size:12px;opacity:.9;word-break:break-word}',
+      ' max-height:calc(100vh - 80px);overflow:auto;border-radius:var(--r,14px);padding:14px 16px;',
+      ' background:var(--aut-ui-surface-fill,var(--panel,rgba(6,16,32,.72)));',
+      ' backdrop-filter:blur(var(--aut-ui-blur,18px));-webkit-backdrop-filter:blur(var(--aut-ui-blur,18px));',
+      ' color:var(--aut-ui-ink,var(--text,#c8e6f0));border:1px solid var(--aut-ui-border-soft,var(--border,rgba(0,255,204,.12)));',
+      ' box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 24px var(--aut-ui-glow-b,transparent);font:13px/1.5 system-ui,sans-serif}',
+      '.autumn-connectors-panel .ac-header{display:flex;align-items:center;gap:8px;cursor:move;user-select:none;',
+      ' -webkit-user-select:none;touch-action:none;margin:-4px -6px 4px;padding:4px 6px;border-radius:8px}',
+      '.autumn-connectors-panel .ac-header h3{flex:1}',
+      '.autumn-connectors-panel h3{margin:0 0 4px;font-size:13px;letter-spacing:.12em;color:var(--cyan,#00ffcc)}',
+      '.autumn-connectors-panel h4{margin:14px 0 4px;font-size:12px;letter-spacing:.06em;color:var(--bright,var(--text,#d0e8f0))}',
+      '.autumn-connectors-panel a{color:var(--cyan,#00ffcc);word-break:break-all}',
+      '.autumn-connectors-panel .ac-note{opacity:.8;font-size:12px}',
+      '.autumn-connectors-panel .ac-status{font-size:12px;opacity:.92;word-break:break-word}',
       '.autumn-connectors-panel button{cursor:pointer;margin:6px 6px 0 0;padding:5px 12px;border-radius:7px;',
-      ' border:1px solid rgba(255,179,71,.45);background:rgba(255,179,71,.12);color:#ffe1ae;font:600 12px system-ui,sans-serif}',
+      ' border:1px solid var(--aut-ui-btn-border,var(--border,rgba(0,255,204,.35)));',
+      ' background:var(--aut-ui-btn-fill,rgba(0,255,204,.08));color:var(--aut-ui-btn-ink,var(--text,#c8e6f0));',
+      ' font:600 12px system-ui,sans-serif}',
+      '.autumn-connectors-panel button:hover{background:var(--aut-ui-btn-fill-hi,rgba(0,255,204,.16))}',
       '.autumn-connectors-panel button[disabled]{cursor:not-allowed;opacity:.4}',
       '.autumn-connectors-panel input[type=text]{width:calc(100% - 92px);padding:6px 8px;border-radius:7px;',
-      ' border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:inherit}',
+      ' border:1px solid var(--aut-ui-border-soft,var(--border,rgba(0,255,204,.2)));',
+      ' background:var(--aut-ui-input,rgba(255,255,255,.06));color:inherit}',
       '.autumn-connectors-panel pre{white-space:pre-wrap;word-break:break-word;font-size:11px;',
-      ' background:rgba(255,255,255,.05);border-radius:8px;padding:8px;max-height:220px;overflow:auto}'
+      ' background:var(--aut-ui-bubble-fill,rgba(255,255,255,.05));border-radius:8px;padding:8px;max-height:220px;overflow:auto}'
     ].join('\n');
     document.head.appendChild(style);
   }
@@ -556,6 +566,39 @@
     catch (e) { pre.textContent = String(value); }
   }
 
+  // Draggable header, same pattern as arc-studio/url-preview panels:
+  // mousedown/touchstart on header (not buttons), document move/up.
+  function makeDraggable(panel, header) {
+    if (header.__acDrag) return; header.__acDrag = true;
+    var drag = false, ox = 0, oy = 0;
+    function start(cx, cy) {
+      drag = true;
+      var r = panel.getBoundingClientRect();
+      ox = cx - r.left; oy = cy - r.top;
+      panel.style.transform = 'none';
+      panel.style.left = r.left + 'px'; panel.style.top = r.top + 'px'; panel.style.right = 'auto';
+    }
+    function move(cx, cy) {
+      if (!drag) return;
+      panel.style.left = Math.max(0, Math.min(window.innerWidth - 80, cx - ox)) + 'px';
+      panel.style.top = Math.max(0, Math.min(window.innerHeight - 60, cy - oy)) + 'px';
+    }
+    function end() {
+      if (!drag) return; drag = false;
+      try { localStorage.setItem('autumn-connectors-pos', JSON.stringify({ left: panel.style.left, top: panel.style.top })); } catch (e) {}
+    }
+    header.addEventListener('mousedown', function (e) { if (e.target.tagName !== 'BUTTON') start(e.clientX, e.clientY); });
+    document.addEventListener('mousemove', function (e) { move(e.clientX, e.clientY); });
+    document.addEventListener('mouseup', end);
+    header.addEventListener('touchstart', function (e) { if (e.target.tagName !== 'BUTTON') { var t = e.touches[0]; start(t.clientX, t.clientY); } }, { passive: true });
+    document.addEventListener('touchmove', function (e) { if (drag && e.touches.length === 1) { var t = e.touches[0]; move(t.clientX, t.clientY); } }, { passive: true });
+    document.addEventListener('touchend', end);
+    try {
+      var saved = JSON.parse(localStorage.getItem('autumn-connectors-pos') || 'null');
+      if (saved && saved.left) { panel.style.left = saved.left; panel.style.top = saved.top; panel.style.right = 'auto'; }
+    } catch (e) {}
+  }
+
   function renderPanel(panel) {
     var a = authState();
     panel.textContent = '';
@@ -564,8 +607,12 @@
     close.style.cssText = 'float:right;margin:0;padding:2px 9px';
     close.setAttribute('aria-label', 'Close connectors panel');
     close.addEventListener('click', function () { panel.hidden = true; });
-    panel.appendChild(close);
-    panel.appendChild(el('h3', null, 'CONNECTORS'));
+    var header = el('div', 'ac-header');
+    header.appendChild(el('h3', null, 'CONNECTORS'));
+    close.style.cssText = 'margin:0;padding:2px 9px';
+    header.appendChild(close);
+    panel.appendChild(header);
+    makeDraggable(panel, header);
     panel.appendChild(el('div', 'ac-status',
       a.signedIn
         ? ('Signed in as ' + a.username + (a.isAdmin ? ' (admin)' : ''))
