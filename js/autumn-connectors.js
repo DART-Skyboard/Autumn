@@ -2959,12 +2959,10 @@
       var input = typeof document !== 'undefined' &&
         document.getElementById('chat-input');
       if (input && shouldRouteChat(folded)) {
-        input.value = folded;
-        runErgoChat(input, 'folded-context');
+        runErgoChat(input, 'folded-context', folded);
       } else if (input && global.handleSend &&
                  global.handleSend.__original) {
-        input.value = folded;
-        global.handleSend.__original();
+        global.handleSend.__original(folded);
       }
     }
   }
@@ -3002,27 +3000,30 @@
     if (!global || typeof global.handleSend !== 'function') return false;
     if (global.handleSend.__ergoChatWrap) return true;
     var original = global.handleSend;
-    var wrapped = function () {
+    var wrapped = function (overrideText) {
+      // Override text (voice final / queued prompt) bypasses the
+      // text-only composer entirely; typed draft stays untouched.
       var input = typeof document !== 'undefined' &&
         document.getElementById('chat-input');
-      var text = input && input.value ? input.value.trim() : '';
+      var hasOverride = typeof overrideText === 'string';
+      var text = hasOverride ? overrideText.trim()
+        : (input && input.value ? input.value.trim() : '');
       if (input && text && !hasPendingAttachments() && deliveryBusy()) {
-        input.value = '';
+        if (!hasOverride) input.value = '';
         handleBargeIn(text, 'voice-or-programmatic', function () {
           if (shouldRouteChat(text)) {
-            input.value = text;
-            runErgoChat(input, 'barge-in');
+            runErgoChat(input, 'barge-in', text);
           } else {
-            input.value = text;
-            original();
+            original(text);
             pollResumeAfterNormal();
           }
         });
         return undefined;
       }
       if (input && !hasPendingAttachments() &&
-          shouldRouteChat(input.value)) {
-        runErgoChat(input, 'voice-or-programmatic');
+          shouldRouteChat(text)) {
+        runErgoChat(input, 'voice-or-programmatic',
+          hasOverride ? text : undefined);
         return undefined;
       }
       return original.apply(this, arguments);
@@ -3054,14 +3055,14 @@
       }
     }, 500);
   }
-  function runErgoChat(input, source) {
-    var text = input.value.trim();
+  function runErgoChat(input, source, overrideText) {
+    var hasOverride = typeof overrideText === 'string';
+    var text = (hasOverride ? overrideText : input.value).trim();
     if (!text) return;
     if (chatBusy || deliveryBusy()) {
-      input.value = '';
+      if (!hasOverride) input.value = '';
       handleBargeIn(text, source, function () {
-        input.value = text;
-        runErgoChat(input, 'barge-in');
+        runErgoChat(input, 'barge-in', text);
       });
       return;
     }
@@ -3069,7 +3070,7 @@
     chatBusy = true;
     delivery.phase = 'thinking'; delivery.prompt = text;
     delivery.route = 'ergo';
-    input.value = '';
+    if (!hasOverride) input.value = '';
     pushChat('user', text);
     var scroll = document.getElementById('chat-scroll');
     var typing = null;
@@ -3127,12 +3128,11 @@
       if (deliveryBusy()) {
         input.value = '';
         handleBargeIn(text, 'typed', function () {
-          input.value = text;
           if (shouldRouteChat(text)) {
-            runErgoChat(input, 'barge-in');
+            runErgoChat(input, 'barge-in', text);
           } else if (global.handleSend &&
                      global.handleSend.__original) {
-            global.handleSend.__original();
+            global.handleSend.__original(text);
             pollResumeAfterNormal();
           }
         });

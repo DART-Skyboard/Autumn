@@ -14,8 +14,9 @@
  * calibration, hysteresis thresholds, minimum-speech duration,
  * pre-roll ring buffer, and a 900–1200ms silence hangover before
  * an utterance finalizes. Brief noises/clicks never become
- * prompts. Interim transcript is visible live in the composer, a
- * transcript pill, and the live orb; the finalized utterance is
+ * prompts. Interim transcript is visible live in the Listening
+ * pill/bar and the live orb — never in the text-only prompt
+ * field, which voice bypasses entirely; the finalized utterance is
  * sent once as a user message through the call queue / operate()
  * path. While Autumn speaks, transcripts are echo-checked and
  * suppressed unless they carry barge-in intent (stop / correction
@@ -426,9 +427,7 @@
   }
 
   function reflectInterim(text) {
-    var input = $('chat-input');
-    if (input && document.activeElement !== input) input.value = text;
-    else if (input && !input.value) input.value = text;
+    // Prompt field is text-only: interim shows in pill/orb only.
     var live = $('live-transcript');
     if (live) live.textContent = text;
     showTranscript(text, 'interim');
@@ -437,18 +436,17 @@
   function dispatchUtterance(text) {
     session.sent++;
     showTranscript(text, 'final');
-    var input = $('chat-input');
+    // Voice final posts directly via the unified queue / override
+    // send; the composer and any typed draft are never touched.
     if (callActive() && global.AutumnCall.enqueue) {
-      if (input) input.value = '';
       global.AutumnCall.enqueue('voice', text, {});
       return;
     }
-    if (input) input.value = text;
     var v = voice();
     if (v && v.liveMode && typeof global.handleLiveInput === 'function') {
       global.handleLiveInput(text);
     } else if (typeof global.handleSend === 'function') {
-      global.handleSend();
+      global.handleSend(text);
     }
   }
 

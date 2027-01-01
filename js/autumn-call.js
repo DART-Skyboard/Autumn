@@ -128,7 +128,7 @@
   /* ---------------- browser layer ---------------- */
 
   var state = createCallState();
-  var bar = null, statusEl = null, timerEl = null, queueEl = null;
+  var bar = null, statusEl = null, timerEl = null, queueEl = null, transcriptEl = null;
   var muteBtn = null, expandBtn = null, retryBtn = null, hintEl = null;
   var pollTimer = null, dispatching = false, lastTypedAt = 0;
   var origOpenLive = null, origCloseLive = null, origHandleLive = null;
@@ -180,12 +180,14 @@
       return { action: 'fold' };
     },
     dispatch: function (item) {
-      var input = $('chat-input');
-      if (!input) return;
-      if (item.text) input.value = item.text;
+      // Override send: queued voice/typed/attachment prompts post
+      // directly; the text-only composer (and any draft being typed
+      // right now) is never populated or clobbered by dispatch.
       dispatching = true;
       try {
-        if (typeof global.handleSend === 'function') global.handleSend();
+        if (typeof global.handleSend === 'function') {
+          global.handleSend(item.text || '');
+        }
       } finally {
         dispatching = false;
       }
@@ -507,6 +509,8 @@
     timerEl.className = 'aut-call-timer';
     queueEl = document.createElement('span');
     queueEl.className = 'aut-call-queue';
+    transcriptEl = document.createElement('span');
+    transcriptEl.className = 'aut-call-transcript';
 
     muteBtn = document.createElement('button');
     muteBtn.type = 'button';
@@ -549,6 +553,7 @@
     bar.appendChild(statusEl);
     bar.appendChild(timerEl);
     bar.appendChild(queueEl);
+    bar.appendChild(transcriptEl);
     bar.appendChild(muteBtn);
     bar.appendChild(retryBtn);
     bar.appendChild(expandBtn);
@@ -633,6 +638,12 @@
     if (queueEl) {
       var n = queue.pending().length;
       queueEl.textContent = n ? (n + ' queued') : '';
+    }
+    if (transcriptEl) {
+      var live = $('live-transcript');
+      var interim = live && live.textContent ? live.textContent : '';
+      transcriptEl.textContent = interim;
+      transcriptEl.hidden = !interim;
     }
     if (muteBtn) {
       muteBtn.textContent = state.muted ? '🔇' : '🎙';
