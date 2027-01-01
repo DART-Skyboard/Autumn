@@ -801,13 +801,23 @@
     return { back: back, head: head, body: body };
   }
   function sendToChat(text) {
+    // Content sent to chat is the user giving Autumn something to
+    // utilize: post it as a user message and dispatch autumn:content
+    // so the journal/operate loop acknowledges, interprets/solves,
+    // and replies. (Previously posted as Autumn herself, so she
+    // never responded.)
     try {
       if (typeof global.msgs === 'function') {
-        global.msgs().push({ role: 'autumn', text: text,
+        global.msgs().push({ role: 'user', text: text,
           ts: new Date().toISOString(), id: 'math-' + Date.now(),
-          grammarMeta: 'LaTeX · Math Solver' });
+          grammarMeta: 'Sent to Autumn · LaTeX' });
         if (typeof global.renderMessages === 'function') global.renderMessages();
         if (typeof global.saveState === 'function') global.saveState();
+        if (typeof global.dispatchEvent === 'function' &&
+            typeof CustomEvent !== 'undefined') {
+          global.dispatchEvent(new CustomEvent('autumn:content', {
+            detail: { text: text, source: 'latex-send-to-chat' } }));
+        }
         return true;
       }
     } catch (e) { /* fall through */ }
@@ -1097,7 +1107,8 @@
     solveEquation: solveEquation, solveBatch: solveBatch,
     exportTex: exportTex, exportMathML: exportMathML,
     exportSvg: exportSvg, exportCsv: exportCsv,
-    handleCommand: handleCommand, openCanvas: openCanvas,
+    handleCommand: handleCommand, sendToChat: sendToChat,
+    openCanvas: openCanvas,
     openSolver: openSolver, ADVANCED: ADVANCED
   };
   if (typeof module !== 'undefined' && module.exports) {
