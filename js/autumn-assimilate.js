@@ -812,9 +812,13 @@
       seen[key] = 1; material.push(t);
     });
     var pick = function (arr, off) {
-      var mixed = Math.abs(((seed * 1103515245 + 12345 +
-        (off || 0) * 2654435761) >> 8) | 0);
-      return arr[mixed % arr.length];
+      // Math.imul keeps 32-bit precision: plain multiplication
+      // overflowed float53 and repeats landed on the same variant.
+      var mixed = Math.abs(Math.imul(seed | 0, 1103515245) +
+        12345 + Math.imul((off || 0) + 1, 2654435761)) >>> 8;
+      return arr[(mixed + (seed | 0) * ((off || 0) + 1)) % arr.length < 0
+        ? Math.abs(mixed + (seed | 0) * ((off || 0) + 1)) % arr.length
+        : (mixed + (seed | 0) * ((off || 0) + 1)) % arr.length];
     };
     var parts = [];
     var id = theme ? theme.id : 'general';

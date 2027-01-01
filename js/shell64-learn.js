@@ -714,9 +714,11 @@
               .replace(/\[https?:\/\/[^\s\]]+\s*([^\]]*)\]/g, '$1')
               .replace(/'''?/g, '').replace(/<[^>]+>/g, '')
               .replace(/\s+/g, ' ').trim();
-            // Headline bullets are full sentences, not section
-            // labels or bare topic links.
-            if (t.length >= 40 && /[.!?]$/.test(t) &&
+            // Headline bullets end with a source link, e.g.
+            // "... routes. (Reuters)" — strip it, then require a
+            // real sentence, not a section label/topic link.
+            t = t.replace(/\s*\([^()]*\)\s*$/, '').trim();
+            if (t.length >= 40 && /[.!?]/.test(t) &&
                 !/^(see also|references)/i.test(t)) out.push(t);
           });
           return out;

@@ -172,6 +172,6 @@ setTimeout(()=>{
   assert(/media: \(_explicitMediaRequest && !_intentRouted\)/.test(idx),
     'cards suppressed for intent-routed replies');
   assert(/tell me\\s\+\(what\|who\|why/.test(idx),'detectIntent tell-me-what');
-  assert(/20270101s/.test(idx)&&!/20270101r/.test(idx),'cache-bust s');
+  assert(/20270101x/.test(idx)&&!/20270101r/.test(idx),'cache-bust x');
   console.log('ok - any-topic parity, agreement, no-cards (v=h)');
 },420);
