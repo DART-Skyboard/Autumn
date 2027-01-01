@@ -719,7 +719,7 @@
       '#as-trigger-lbl{font-family:var(--font-d,monospace);font-size:.22rem;letter-spacing:2px;',
         'color:rgba(191,95,255,.45);writing-mode:vertical-rl;text-orientation:mixed}',
       // Main overlay
-      '#as-overlay{position:fixed;right:36px;top:180px;z-index:9398;width:min(360px,calc(100vw - 48px));max-height:calc(100vh - 200px);overflow-y:auto;',
+      '#as-overlay{position:fixed;right:36px;top:180px;z-index:9398;width:min(360px,calc(100vw - 48px));max-height:calc(100svh - 200px);overflow-y:auto;',
         'display:flex;flex-direction:column;',
         'transform:translateX(calc(100% + 44px));transition:transform .32s cubic-bezier(.23,1,.32,1),opacity .32s;',
         'opacity:0;pointer-events:none}',

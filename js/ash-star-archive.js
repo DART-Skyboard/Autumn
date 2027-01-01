@@ -296,7 +296,7 @@
       '#astar-count{position:absolute;top:-5px;left:-6px;min-width:14px;height:14px;padding:0 3px;',
         'border-radius:7px;background:var(--cyan,#00e5ff);color:#041018;font-family:var(--font-d,monospace);',
         'font-size:9px;font-weight:700;display:none;align-items:center;justify-content:center;line-height:1}',
-      '#astar-overlay{position:fixed;right:36px;top:206px;z-index:9399;width:min(280px, calc(100vw - 48px));',
+      '#astar-overlay{position:fixed;right:36px;top:206px;z-index:9399;max-height:calc(100svh - 226px);overflow-y:auto;width:min(280px, calc(100vw - 48px));',
         'display:flex;flex-direction:column;',
         'transform:translateX(calc(100% + 44px));transition:transform .32s cubic-bezier(.23,1,.32,1),opacity .32s;',
         'opacity:0;pointer-events:none}',

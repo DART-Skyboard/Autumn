@@ -817,7 +817,7 @@
       '#mist-trigger:hover{background:rgba(0,229,255,.07);border-color:rgba(0,229,255,.45)}',
       '.mt-icon{width:16px;height:16px;display:flex;align-items:center;justify-content:center;font-size:11px;transition:all .3s}',
       '.mt-icon.mi-active{filter:drop-shadow(0 0 4px #00e5ff);opacity:1}.mt-icon.mi-locked{opacity:.14}.mt-icon.mi-ready{opacity:.6}',
-      '#mist-overlay{position:fixed;right:36px;top:96px;z-index:9400;width:min(380px,calc(100vw - 48px));max-height:calc(100vh - 120px);overflow-y:auto;display:flex;flex-direction:column;',
+      '#mist-overlay{position:fixed;right:36px;top:96px;z-index:9400;width:min(380px,calc(100vw - 48px));max-height:calc(100svh - 120px);overflow-y:auto;display:flex;flex-direction:column;',
         'transform:translateX(calc(100% + 44px));transition:transform .32s cubic-bezier(.23,1,.32,1),opacity .32s;opacity:0;pointer-events:none}',
       '#mist-overlay.mist-open{transform:translateX(0);opacity:1;pointer-events:all}',
       '#mist-menu{background:rgba(255,255,255,.05);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);',
