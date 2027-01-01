@@ -2687,8 +2687,8 @@ header{height:52px;flex-shrink:0;padding:0 16px;border-bottom:1px solid var(--bo
 .alc-quote-art{width:160px;height:160px;flex-shrink:0;border-radius:6px;overflow:visible;
   border:1px solid rgba(140,60,255,.2);background:#0d0520;display:flex;align-items:center;
   justify-content:center;position:relative}
-.alc-quote-art canvas{width:160px;height:160px;border-radius:6px;display:block}
-.alc-harp-overlay{position:absolute;bottom:-28px;left:-18px;width:90px;height:110px;
+.alc-quote-art canvas,.alc-scene-img{width:160px;height:160px;border-radius:6px;display:block;object-fit:cover;box-shadow:0 6px 22px rgba(0,0,0,.45),0 0 0 1px rgba(200,140,255,.25)}
+.alc-harp-overlay{position:absolute;bottom:-28px;left:-18px;width:90px;height:110px;filter:drop-shadow(0 4px 14px rgba(255,170,60,.45));transform:rotate(-3deg);
   object-fit:contain;opacity:.82;pointer-events:none;
   filter:drop-shadow(0 0 8px rgba(180,100,255,.5)) brightness(1.1);
   z-index:2}
@@ -28683,7 +28683,7 @@ console.info('[MantisRadar] Controller ready. URL:', MR_URL);
         <!-- Quote + generative art card -->
         <div class="alc-quote-card">
           <div class="alc-quote-art">
-            <canvas id="alc-art-canvas" width="160" height="160"></canvas>
+            <img class="alc-scene-img" src="assets/alc-scene.webp" alt="Afterlife Crossing — two mercury spheres, a poster stand, a pocket watch navigation desk, and a pantry seasoning dripbox" width="160" height="160" loading="lazy">
             <img class="alc-harp-overlay" src="assets/harpmakerV.png" alt="harpmaker" />
           </div>
           <div class="alc-quote-text">
@@ -28711,7 +28711,7 @@ console.info('[MantisRadar] Controller ready. URL:', MR_URL);
           Total Name Character Combinations — Low, Moderate &amp; High Diversity
         </p>
         <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
-          <input type="text" id="alc-namo-input" class="alc-input" placeholder="e.g. Justin Craig Venable"
+          <input type="text" id="alc-namo-input" class="alc-input" placeholder="Enter a full name — e.g. first middle last" autocomplete="off"
             style="flex:1;margin-bottom:0;min-width:160px">
           <button class="alc-btn" onclick="alcNamoAnalyze()">Analyze</button>
           <button class="alc-btn export" onclick="alcExport('namo')">⬆ Export to Ash Repo</button>
