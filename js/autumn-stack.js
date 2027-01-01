@@ -60,17 +60,25 @@
     var st = document.createElement('style');
     st.id = 'aut-stack-css';
     st.textContent =
-      '#aut-stack-wrap{position:relative;flex-shrink:0;display:flex;align-items:center}' +
+      '#aut-stack-wrap{position:relative;flex-shrink:0;display:flex;align-items:center;overflow:visible}' +
+      /* Prompt area: fixed height, dynamic width, tighter margins.
+       * The stack is absolutely positioned on its own overlay layer
+       * anchored to the + button, so opening it never spreads or
+       * resizes the prompt background/layout. */
+      '#input-area{position:relative;overflow:visible}' +
+      '#input-bar{height:54px;box-sizing:border-box;padding:6px 8px;gap:6px}' +
+      '#input-pill{min-height:40px}' +
+      '#input-tray{display:none!important}' +
       '#aut-stack-plus{width:40px;height:40px;border-radius:50%;cursor:pointer;' +
       'font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;' +
       'background:rgba(255,255,255,.06);border:1px solid var(--border,#444);' +
       'color:var(--cyan,#00e5ff);transition:transform .25s}' +
       '#aut-stack-plus.is-open{transform:rotate(45deg)}' +
       /* No background panel: transparent container, circles only. */
-      '#aut-stack{position:absolute;bottom:calc(100% + 6px);left:50%;' +
+      '#aut-stack{position:absolute;bottom:calc(100% + 4px);left:50%;' +
       'transform:translateX(-50%);display:flex;flex-direction:column;' +
       'align-items:center;background:transparent;border:none;box-shadow:none;' +
-      'padding:0;margin:0;z-index:60}' +
+      'padding:0;margin:0;z-index:9999;pointer-events:auto}' +
       '#aut-stack[hidden]{display:none}' +
       '.aut-stack-btn{width:44px;height:44px;border-radius:50%;cursor:pointer;' +
       'font-size:17px;display:flex;align-items:center;justify-content:center;' +
