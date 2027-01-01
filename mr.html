@@ -956,7 +956,7 @@ async function pollVessels(){
       speedKn:v.speedKn, courseDeg:v.courseDeg, lastUpdate:v.lastUpdate
     }));
     const badge=document.getElementById('mr-orb-badge');
-    if(badge && currentTab==='maritime') badge.textContent='AIS '+(d.status||'LIVE').toUpperCase()+' ('+vesselData.length+')';
+    if(badge && currentTab==='maritime') badge.textContent=(d.status==='connecting'&&!vesselData.length)?'AIS relay up, upstream silent (0) — admin: check AISSTREAM_API_KEY on relay':'AIS '+(d.status||'LIVE').toUpperCase()+' ('+vesselData.length+')';
     buildVesselPoints();
     if(currentTab==='maritime'){
       document.getElementById('f-contacts').textContent=vesselData.length;
