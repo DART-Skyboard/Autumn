@@ -1,0 +1,144 @@
+/* ═══════════════════════════════════════════════════════════════════
+   Autumn minimal layout — presentation layer only.
+   Every rule is scoped to body.aut-minimal (js/autumn-minimal.js);
+   removing that class (CLASSIC toggle / ?classic=1) restores the
+   classic look exactly. Layout structure and splits are untouched:
+   left menu bar, Ash Canvas, BRPN scene and chat keep their grid
+   areas and sizes from css/desktop-layout.css + index.html.
+   Coral glass identity: surfaces use the theme's --aut-ui-* glass
+   vars (autumn-theme-art.js) with the connectors panel's teal→coral
+   gradient as fallback, so custom palettes keep driving the look.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── Left menu: grouped, collapsible sections (desktop sidebar) ─── */
+body.aut-minimal.layout-desktop header {
+  padding: 16px 10px 14px !important;
+  gap: 10px !important;
+  background: var(--aut-ui-surface-fill,
+    linear-gradient(180deg, rgba(0,255,204,.07), rgba(10,60,80,.20) 55%, rgba(255,140,60,.08))) !important;
+  backdrop-filter: blur(var(--aut-ui-blur, 18px)) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--aut-ui-blur, 18px)) saturate(1.25);
+}
+body.aut-minimal.layout-desktop .logo-wrap { margin-bottom: 2px !important; }
+body.aut-minimal.layout-desktop .hdr-btns {
+  gap: 2px !important;
+  padding-right: 2px;
+}
+body.aut-minimal .aut-min-section { display: flex; flex-direction: column; }
+body.aut-minimal .aut-min-section[hidden] { display: none; }
+body.aut-minimal .aut-min-head {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; padding: 12px 9px 5px;
+  background: none; border: none; cursor: pointer;
+  font-family: var(--font-d); font-size: .44rem; font-weight: 700;
+  letter-spacing: 2.2px; text-transform: uppercase;
+  color: var(--aut-ui-ink-dim, var(--dim, #4a7a8a));
+}
+body.aut-minimal .aut-min-head:hover { color: var(--cyan, #00ffcc); }
+body.aut-minimal .aut-min-chev { font-size: .5rem; opacity: .65; transition: transform .18s ease; }
+body.aut-minimal .aut-min-collapsed .aut-min-chev { transform: rotate(-90deg); }
+body.aut-minimal .aut-min-body { display: flex; flex-direction: column; gap: 2px; }
+body.aut-minimal .aut-min-collapsed .aut-min-body { display: none; }
+
+/* Narrow, quiet menu buttons; glass on hover only. Inline per-button
+   colours (KEYS amber, IDE/NATE tints…) are left alone. */
+body.aut-minimal.layout-desktop .hdr-btns .hdr-btn,
+body.aut-minimal.layout-desktop .hdr-btns #scrim-toggle,
+body.aut-minimal.layout-desktop .hdr-btns #theme-toggle,
+body.aut-minimal.layout-desktop .hdr-btns #live-feed-toggle,
+body.aut-minimal.layout-desktop .hdr-btns #hdr-gh-login,
+body.aut-minimal.layout-desktop .hdr-btns .gh-user-btn {
+  min-height: 0 !important;
+  padding: 7px 9px !important;
+  border-radius: 9px !important;
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: .5rem !important;
+  letter-spacing: 1.1px;
+  text-align: left;
+}
+body.aut-minimal.layout-desktop .hdr-btns .hdr-btn:hover,
+body.aut-minimal.layout-desktop .hdr-btns #scrim-toggle:hover,
+body.aut-minimal.layout-desktop .hdr-btns #theme-toggle:hover,
+body.aut-minimal.layout-desktop .hdr-btns #live-feed-toggle:hover,
+body.aut-minimal.layout-desktop .hdr-btns #hdr-gh-login:hover,
+body.aut-minimal.layout-desktop .hdr-btns .gh-user-btn:hover {
+  background: var(--aut-ui-btn-fill, rgba(0,255,204,.08)) !important;
+  border-color: var(--aut-ui-border-soft, var(--border, rgba(0,255,204,.12))) !important;
+  color: var(--aut-ui-btn-ink, var(--bright, #d0e8f0)) !important;
+}
+/* Coral accent for the layout toggle itself. */
+body.aut-minimal .aut-min-toggle { color: rgba(255,160,90,.9) !important; }
+
+/* Mobile / stacked header: wrappers vanish, classic top bar remains. */
+body.aut-minimal:not(.layout-desktop) .aut-min-section,
+body.aut-minimal:not(.layout-desktop) .aut-min-body { display: contents; }
+body.aut-minimal:not(.layout-desktop) .aut-min-head { display: none; }
+
+/* ── Spacious main: same splits, more air ───────────────────────── */
+body.aut-minimal.layout-desktop #chat-scroll { padding: 18px 16px 10px; }
+body.aut-minimal #chat-region .msg { margin-bottom: 14px; }
+body.aut-minimal #chat-region .msg .bubble {
+  border-radius: 16px;
+  padding: 11px 14px;
+  line-height: 1.55;
+}
+body.aut-minimal #footer-bar { opacity: .75; }
+
+/* Ash Canvas trigger: quieter, position/size unchanged. */
+body.aut-minimal #ash-canvas-trigger { letter-spacing: 1.6px; }
+
+/* ── Composer: one clean glass pill at the bottom ───────────────── */
+body.aut-minimal #input-area {
+  padding: 10px 14px 14px;
+  background: transparent;
+  border-top: 1px solid var(--aut-ui-border-soft, var(--border, rgba(0,255,204,.10)));
+}
+body.aut-minimal #input-bar { gap: 8px; align-items: center; }
+body.aut-minimal #input-pill {
+  border-radius: 999px;
+  background: var(--aut-ui-input, rgba(255,255,255,.05));
+  border: 1px solid var(--aut-ui-border-soft, var(--border, rgba(0,255,204,.14)));
+  backdrop-filter: blur(var(--aut-ui-blur, 14px));
+  -webkit-backdrop-filter: blur(var(--aut-ui-blur, 14px));
+  padding: 4px 6px 4px 16px;
+}
+body.aut-minimal #input-pill:focus-within {
+  border-color: var(--aut-ui-glow, var(--cyan, #00ffcc));
+  box-shadow: 0 0 0 1px var(--aut-ui-glow-b, rgba(0,255,204,.18)),
+              0 6px 24px rgba(0,0,0,.25);
+}
+body.aut-minimal #chat-input { background: transparent; font-size: .95rem; }
+body.aut-minimal #send-btn {
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--cyan, #00ffcc), rgba(255,140,60,.85));
+  color: #04121c;
+  border: none;
+  box-shadow: 0 4px 16px var(--aut-ui-glow-b, rgba(0,255,204,.25));
+}
+body.aut-minimal .plus-btn,
+body.aut-minimal .tray-btn { border-radius: 50%; }
+body.aut-minimal #input-tray { gap: 14px; padding: 8px 4px 2px; }
+
+/* ── Panels: shared Coral glass, drag/position untouched ──────────
+   The CONNECTORS panel keeps its own background/position/drag from
+   autumn-connectors.js; only its corner/shadow are softened here. */
+body.aut-minimal .modal-box,
+body.aut-minimal #tools-panel,
+body.aut-minimal #keys-box,
+body.aut-minimal .gh-login-box,
+body.aut-minimal #consent-box {
+  border-radius: 18px;
+  border: 1px solid var(--aut-ui-border-soft, var(--border, rgba(0,255,204,.14)));
+  background: var(--aut-ui-surface-fill,
+    linear-gradient(160deg, rgba(0,255,204,.13), rgba(10,60,80,.40) 55%, rgba(255,140,60,.14)));
+  backdrop-filter: blur(var(--aut-ui-blur, 18px)) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--aut-ui-blur, 18px)) saturate(1.25);
+  box-shadow: 0 22px 60px rgba(0,0,0,.45), 0 0 28px var(--aut-ui-glow-b, transparent);
+}
+body.aut-minimal .autumn-connectors-panel {
+  border-radius: 18px;
+  box-shadow: 0 22px 60px rgba(0,0,0,.45), 0 0 28px var(--aut-ui-glow-b, transparent);
+}
+body.aut-minimal .m-btn { border-radius: 999px; padding: 7px 16px; }
