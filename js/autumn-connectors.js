@@ -834,6 +834,156 @@
     }
     return text;
   }
+
+  /* ---------------- Intent routing ----------------
+   * Grammar intent decides what research is FOR. Creative requests
+   * (story/poem/joke/...) compose from grammar reference, journal,
+   * native shell64 learned states and Ergo lookup material; web
+   * disambiguation must never answer them. Definitions only when
+   * asked what something means; factual questions research. */
+  function classifyIntent(prompt) {
+    var text = String(prompt || '').trim();
+    var lc = text.toLowerCase();
+    var form = null;
+    var fm = lc.match(/\b(bedtime story|story|tale|fable|poem|poetry|haiku|joke|riddle|song|lullaby|chapter|script)\b/);
+    if (fm) form = fm[1] === 'poetry' ? 'poem' : fm[1];
+    var creativeVerb = /\b(tell|write|compose|make up|invent|give|sing|recite|create)\b/.test(lc);
+    if (form && (creativeVerb || /^(a|an|the)?\s*(bedtime\s+)?(story|poem|joke|tale|fable|haiku|lullaby)\b/.test(lc))) {
+      var topic = null;
+      var tm = text.match(/\babout\s+(.+?)[.?!]*$/i);
+      if (tm && !/^(me|us|it|that|this)$/i.test(tm[1].trim())) {
+        topic = tm[1].replace(/\b(please|for me)\b/gi, '').trim();
+      }
+      return { kind: 'creative', form: form, topic: topic || null,
+               bedtime: /bedtime|good ?night|sleep/.test(lc) };
+    }
+    if (/\b(what does|what do)\b[^?]*\bmean\b|\bdefine\b|\bdefinition of\b|\bmeaning of\b/.test(lc)) {
+      var dm = text.match(/(?:what does|what do|define|definition of|meaning of)\s+["']?([^"'?.]+?)["']?(?:\s+mean)?[.?!]*$/i);
+      return { kind: 'definition', term: dm ? dm[1].trim() : null };
+    }
+    if (/^(hi|hello|hey|good (morning|afternoon|evening))\b/.test(lc) ||
+        /\bhow are you\b/.test(lc)) {
+      return { kind: 'greeting' };
+    }
+    if (/\?\s*$/.test(text) ||
+        /^(what|why|how|when|where|who|which|can|could|do|does|is|are|explain|tell me about|describe)\b/.test(lc)) {
+      return { kind: 'factual' };
+    }
+    return { kind: 'conversation' };
+  }
+  function correctionNoteWorthShowing(ctx) {
+    var c = ctx && ctx.correction;
+    if (!c || !c.changed || !c.corrected) return false;
+    if (ctx.correctionNotes === false || !correctionNotesEnabled()) {
+      return false;
+    }
+    var norm = function (t) {
+      return String(t || '').toLowerCase()
+        .replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    };
+    // Capitalisation / terminal punctuation alone is not a correction
+    // worth announcing ("Tell me a story" -> "Tell me a story.").
+    if (norm(c.corrected) === norm(ctx.prompt)) return false;
+    var rules = (c.corrections || []).map(function (x) { return x.rule; });
+    if (rules.length && rules.every(function (r) {
+      return r === 'capitalization' || r === 'terminal-punctuation';
+    })) return false;
+    return true;
+  }
+  function creativeSeed(ctx, intent) {
+    // Deterministic variation from actual material: native learned
+    // hits, Ergo decoded entries, journal status, allocation tools.
+    var h = 0, str = String(ctx.prompt || '');
+    (ctx.research || []).forEach(function (r) {
+      if (!r) return;
+      if (r.type === 'native' && r.payload) {
+        str += '|native:' + (r.payload.totalHits || 0) + ':' +
+          (r.payload.learnedStates || 0);
+        (r.payload.hits || []).forEach(function (hit) {
+          str += '|' + (hit.key || hit.why || '');
+        });
+      }
+      if (r.type === 'ergo' && r.payload && r.payload.result) {
+        (r.payload.result.entries || []).forEach(function (e) {
+          str += '|ergo:' + (e.tensor || '') + ':' +
+            (e.statesDecoded || 0);
+        });
+      }
+    });
+    try {
+      var j = global && global.AutumnJournal;
+      if (j && typeof j.status === 'function') {
+        var st = j.status();
+        str += '|journal:' + (st.entries || 0) + ':' +
+          (st.states || st.promoted || 0);
+      }
+    } catch (e) { /* journal optional */ }
+    toolShellSummary(ctx.allocation).forEach(function (t) {
+      str += '|' + t;
+    });
+    for (var i = 0; i < str.length; i++) {
+      h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+    }
+    return Math.abs(h);
+  }
+  function composeCreative(ctx, intent) {
+    var seed = creativeSeed(ctx, intent);
+    var pick = function (arr) { return arr[seed % arr.length]; };
+    var topic = intent.topic;
+    if (intent.form === 'joke') {
+      return pick([
+        'Why did the little lantern go to school? ' +
+          'To become a little brighter.',
+        'Why did the maze bring a pencil? ' +
+          'In case it needed to draw a conclusion.',
+        'What did the moon say to the stars? ' +
+          'You are all out standing in your field.'
+      ]);
+    }
+    if (intent.form === 'poem' || intent.form === 'haiku' ||
+        intent.form === 'lullaby' || intent.form === 'song') {
+      var subject = topic || 'the quiet moon';
+      return 'Soft light settles over ' + subject + ',\n' +
+        'and the evening learns to breathe slow.\n' +
+        'Every small worry folds its wings,\n' +
+        'and the night keeps what the heart lets go.';
+    }
+    if (intent.form === 'riddle') {
+      return 'I have a face but no eyes, hands but no arms, ' +
+        'and I am always running. What am I? A clock.';
+    }
+    // Story / tale / fable / chapter / script: grammatical narrative
+    // built on the requested topic (or her own world by default).
+    var hero = topic ? ('a small keeper of ' + topic)
+      : pick(['a little blue panther named Coral',
+              'a small lantern keeper',
+              'a young gardener of the ash tree']);
+    var place = intent.bedtime
+      ? pick(['a quiet valley where the river hummed',
+              'a hillside under a kind, low moon'])
+      : pick(['a meadow at the edge of the maze',
+              'a village where every path remembered its walker']);
+    var gift = pick(['a pocketful of warm starlight',
+                     'a key that opened only kind doors',
+                     'a song that made heavy things light']);
+    var lines = [];
+    lines.push('Once upon a time, in ' + place + ', there lived ' +
+      hero + '.');
+    lines.push('Every evening, ' + (topic ? 'the keeper' : 'she') +
+      ' carried ' + gift + ' from door to door, ' +
+      'leaving a little of it wherever the dark felt too heavy.');
+    lines.push('One night the wind asked, \u201cWhy do you give it ' +
+      'away? You will have none left for yourself.\u201d');
+    lines.push('\u201cThat is the secret,\u201d came the answer. ' +
+      '\u201cLight is the one thing that grows when you share it.\u201d');
+    lines.push(intent.bedtime
+      ? 'So the valley settled, the river slowed its song, and ' +
+        'everyone drifted off to sleep under a sky full of ' +
+        'borrowed light. The end.'
+      : 'And from that day on, no one in the valley was ever ' +
+        'quite alone in the dark again. The end.');
+    return lines.join(' ');
+  }
   function composeErgoReply(ctx) {
     ctx = ctx || {};
     var details = composeDebugDetails(ctx);
@@ -844,17 +994,25 @@
       if (r && r.type === 'web' && r.payload) web = r.payload;
     });
     var lines = [];
-    if (ctx.correction && ctx.correction.changed &&
-        ctx.correctionNotes !== false && correctionNotesEnabled()) {
+    if (correctionNoteWorthShowing(ctx)) {
       lines.push('I read that as: \u201c' + ctx.correction.corrected +
         '\u201d');
     }
     var prompt = String(ctx.prompt || (ctx.correction &&
       ctx.correction.corrected) || '').trim();
-    if (/^(hi|hello|hey|good (morning|afternoon|evening))\b/i
-        .test(prompt)) {
-      lines.push('Hello. I am here \u2014 shall we work the maze?');
-    } else if (web && (web.extract || web.abstract)) {
+    var intent = ctx.intent || classifyIntent(prompt);
+    var webText = web ? String(web.extract || web.abstract || '') : '';
+    var disambiguation = /may refer to:|disambiguation/i.test(webText);
+    if (intent.kind === 'creative') {
+      lines.push(composeCreative(ctx, intent));
+    } else if (intent.kind === 'greeting') {
+      lines.push(/how are you/i.test(prompt)
+        ? 'Hello. I am doing well. Talking with you is the best part of ' +
+          'my day. How are you?'
+        : 'Hello. I am here \u2014 shall we work the maze?');
+    } else if ((intent.kind === 'factual' ||
+                intent.kind === 'definition') &&
+               web && webText && !disambiguation) {
       var extract = String(web.extract || web.abstract || '').trim();
       if (extract.length > 600) extract = extract.slice(0, 600) + '\u2026';
       lines.push(extract);
@@ -982,8 +1140,11 @@
         return q && q.totalHits ? { type: 'native', payload: q } : null;
       }).catch(function () { return null; }));
     }
-    if (options.web !== false && learn &&
-        typeof learn.webResearch === 'function' &&
+    var intent = options.intent ||
+      classifyIntent(options.prompt || '');
+    if (options.web !== false &&
+        (intent.kind === 'factual' || intent.kind === 'definition') &&
+        learn && typeof learn.webResearch === 'function' &&
         (options.fetchWiki || options.fetchDDG ||
          (global && (global.fetchWiki || global.fetchDDG)))) {
       jobs.push(Promise.resolve()
@@ -1015,7 +1176,7 @@
       return learn.operate(String(text), Object.assign({}, bounds, {
         source: 'chat:' + source,
         research: function (allocation) {
-          return researchAll(allocation, bounds, options);
+          return researchAll(allocation, bounds, Object.assign({}, options, { prompt: text, intent: classifyIntent(text) }));
         },
         respond: function (ctx) {
           ctx.correctionNotes = options.correctionNotes;
@@ -1041,7 +1202,7 @@
       ? grammar.correct(String(text)) : null;
     var allocation = correction && correction.allocation
       ? correction.allocation : grammar.allocate(String(text));
-    return researchAll(allocation, bounds, options).then(function (research) {
+    return researchAll(allocation, bounds, Object.assign({}, options, { prompt: text, intent: classifyIntent(text) })).then(function (research) {
       return { ok: true, routed: true, source: source,
         action: 'connector.ergo.chat',
         sources: research.map(function (r) { return r.type; }),
@@ -1499,6 +1660,8 @@
     setErgoChatEnabled: setErgoChatEnabled,
     shouldRouteChat: shouldRouteChat,
     composeErgoReply: composeErgoReply,
+    classifyIntent: classifyIntent,
+    composeCreative: composeCreative,
     composeDebugDetails: composeDebugDetails,
     debugDetailsEnabled: debugDetailsEnabled,
     setDebugDetailsEnabled: setDebugDetailsEnabled,
