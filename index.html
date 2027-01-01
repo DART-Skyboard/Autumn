@@ -1891,47 +1891,6 @@ header{height:52px;flex-shrink:0;padding:0 16px;border-bottom:1px solid var(--bo
 .msg.user .bubble{background:linear-gradient(135deg,rgba(0,136,255,.18),rgba(0,136,255,.08));border:1px solid rgba(0,136,255,.22);border-radius:12px 12px 3px 12px}
 .msg.autumn .bubble{background:linear-gradient(135deg,rgba(0,255,204,.06),rgba(0,100,80,.05));border:1px solid rgba(0,255,204,.12);border-radius:12px 12px 12px 3px}
 
-/* ── User message action bar ── */
-.msg-actions{
-  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
-  justify-content:flex-end;
-  margin-top:6px;opacity:.95;
-  transition:opacity .18s;
-}
-.msg.user:hover .msg-actions,.msg-actions:focus-within,.msg-actions.editing{opacity:1}
-.msg-act-btn{
-  /* Bold, bright, theme-aware: accent from the active theme (--cyan),
-     dark glass backing so labels stay legible over Coral/any glass. */
-  background:linear-gradient(135deg,color-mix(in srgb,var(--cyan,#00e5ff) 22%,rgba(2,10,20,.72)),rgba(2,10,20,.66));
-  border:1.5px solid color-mix(in srgb,var(--cyan,#00e5ff) 78%,#fff 8%);
-  border-radius:7px;padding:8px 12px;min-height:36px;min-width:44px;
-  font-family:var(--font-d);font-size:10px;font-weight:800;letter-spacing:.12em;line-height:1;
-  color:color-mix(in srgb,var(--cyan,#00e5ff) 55%,#fff 45%);
-  text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 8px color-mix(in srgb,var(--cyan,#00e5ff) 45%,transparent);
-  box-shadow:0 2px 10px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.22);
-  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  cursor:pointer;transition:all .15s;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
-  display:inline-flex;align-items:center;justify-content:center;gap:4px;
-}
-.msg-act-btn:hover,.msg-act-btn:focus-visible{
-  background:linear-gradient(135deg,color-mix(in srgb,var(--cyan,#00e5ff) 42%,rgba(2,10,20,.6)),rgba(2,10,20,.55));
-  border-color:color-mix(in srgb,var(--cyan,#00e5ff) 65%,#fff 35%);color:#fff;
-  box-shadow:0 2px 14px rgba(0,0,0,.5),0 0 14px color-mix(in srgb,var(--cyan,#00e5ff) 55%,transparent),inset 0 1px 0 rgba(255,255,255,.35);
-}
-.msg-act-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.msg-act-btn:active{transform:scale(.96);filter:brightness(1.25)}
-.msg-act-btn.danger,.msg-act-btn.cancel{
-  border-color:color-mix(in srgb,var(--red,#ff4466) 80%,#fff 10%);
-  color:color-mix(in srgb,var(--red,#ff4466) 45%,#fff 55%);
-  background:linear-gradient(135deg,color-mix(in srgb,var(--red,#ff4466) 24%,rgba(20,2,8,.72)),rgba(20,2,8,.66));
-}
-.msg-act-btn.danger:hover,.msg-act-btn.cancel:hover,.msg-act-btn.danger:focus-visible,.msg-act-btn.cancel:focus-visible{
-  background:linear-gradient(135deg,color-mix(in srgb,var(--red,#ff4466) 45%,rgba(20,2,8,.6)),rgba(20,2,8,.55));
-  border-color:color-mix(in srgb,var(--red,#ff4466) 60%,#fff 40%);color:#fff;
-}
-.msg-act-btn.copied{border-color:#00ff96;color:#c8ffe6;background:linear-gradient(135deg,rgba(0,255,150,.35),rgba(2,20,12,.66))}
-@media (pointer:coarse){.msg-act-btn{min-height:40px;padding:10px 14px;font-size:11px}}
-@media (prefers-reduced-motion:reduce){.msg-act-btn{transition:none}.msg-act-btn:active{transform:none}}
 
 /* ── Inline edit textarea ── */
 .msg-edit-area{
@@ -12675,9 +12634,8 @@ function renderMessages() {
       }
     }
     const _mid = m.id || ('mi-'+_idx);
-    if(!m.id) m.id = _mid; // backfill so edit/resend find() works
-    const userActionBar = m.role === 'user' ? `<div class="msg-actions" id="act-${_mid}"><button class="msg-act-btn" onclick="copyUserMsg(this)" title="Copy">⬡ COPY</button><button class="msg-act-btn" onclick="editUserMsg('${_mid}')" title="Edit and resubmit">✎ EDIT</button><button class="msg-act-btn" onclick="resubmitUserMsg('${_mid}')" title="Resubmit unchanged">↺ RESEND</button></div>` : '';
-    html+=`<div class="msg ${cls}" data-msg-id="${_mid}"><div class="bubble" style="position:relative;">${lbl}${ctxBadge}${imageGenCardHtml}${musicCardHtml}${uploadThumbsHtml}${audioPlayerHtml}<div class="msg-text-content" id="txt-${_mid}">${forgeRenderText((m.text||'').replace(/\[ARC_CMD:[^\]]*\]/g,'').replace(/\[IMG_RECALL:[^\]]*\]/g,'').replace(/\[ASHSTAR:[^\]]*\]/g,'').trim(), _mid)}</div>${imgRecallHtml}${model3DHtml}${weatherHtml}${mapHtml}${mazeHtml}${mediaHtml}${improvHtml}${grammarMeta}${brpnMeta}${legacyMeta}${userActionBar}</div></div>`;
+    if(!m.id) m.id = _mid; // backfill so edit find() works
+    html+=`<div class="msg ${cls}" data-msg-id="${_mid}"><div class="bubble" style="position:relative;">${lbl}${ctxBadge}${imageGenCardHtml}${musicCardHtml}${uploadThumbsHtml}${audioPlayerHtml}<div class="msg-text-content" id="txt-${_mid}">${forgeRenderText((m.text||'').replace(/\[ARC_CMD:[^\]]*\]/g,'').replace(/\[IMG_RECALL:[^\]]*\]/g,'').replace(/\[ASHSTAR:[^\]]*\]/g,'').trim(), _mid)}</div>${imgRecallHtml}${model3DHtml}${weatherHtml}${mapHtml}${mazeHtml}${mediaHtml}${improvHtml}${grammarMeta}${brpnMeta}${legacyMeta}</div></div>`;
   }
   if(S.isProcessing){
     html+=`<div class="typing"><div class="typing-dot" style="background:var(--cyan);animation-delay:0s"></div><div class="typing-dot" style="background:var(--blue);animation-delay:.2s"></div><div class="typing-dot" style="background:var(--red);animation-delay:.4s"></div><span class="typing-lbl">BRPN reflexing...</span></div>`;
@@ -12729,10 +12687,8 @@ function appendChatBubble(msg) {
     ? `<div class="msg-lbl"><img src="assets/autumn.png" alt="" style="height:14px;width:auto;vertical-align:middle;margin-right:4px;filter:drop-shadow(0 0 4px rgba(191,0,255,.3))">AUTUMN</div>`
     : '';
 
-  // Create action bar for user bubbles
   var msgUniqueId = msg.id || ('m-'+Date.now());
-  if(!msg.id) msg.id = msgUniqueId; // backfill so edit/resend find() works
-  const userBar = msg.role === 'user' ? `<div class="msg-actions" id="act-${msgUniqueId}"><button class="msg-act-btn" onclick="copyUserMsg(this)" title="Copy">⬡ COPY</button><button class="msg-act-btn" onclick="editUserMsg('${msgUniqueId}')" title="Edit">✎ EDIT</button><button class="msg-act-btn" onclick="resubmitUserMsg('${msgUniqueId}')" title="Resend">↺ RESEND</button></div>` : '';
+  if(!msg.id) msg.id = msgUniqueId; // backfill so edit find() works
 
   const ctxBadge = msg.contextType ? `<div class="msg-ctx-badge">${msg.contextType}</div>` : '';
   const meta = msg.meta ? `<div class="msg-meta">${(msg.meta.elapsed||0).toFixed(1)}ms | Q:${(msg.meta.qs||0).toFixed(1)}</div>` : '';
@@ -12740,7 +12696,7 @@ function appendChatBubble(msg) {
   div.className = `msg ${cls}`;
   div.dataset.msgId = msgUniqueId;
   div.style.animation = 'fadeIn .3s ease';
-  div.innerHTML = `<div class="bubble" style="position:relative;">${lbl}${ctxBadge}<div class="msg-text-content" id="txt-${msgUniqueId}">${forgeRenderText((msg.text||'').replace(/\[ARC_CMD:[^\]]*\]/g,'').replace(/\[IMG_RECALL:[^\]]*\]/g,'').replace(/\[ASHSTAR:[^\]]*\]/g,'').trim(), msgUniqueId)}</div>${meta}${userBar}</div>`;
+  div.innerHTML = `<div class="bubble" style="position:relative;">${lbl}${ctxBadge}<div class="msg-text-content" id="txt-${msgUniqueId}">${forgeRenderText((msg.text||'').replace(/\[ARC_CMD:[^\]]*\]/g,'').replace(/\[IMG_RECALL:[^\]]*\]/g,'').replace(/\[ASHSTAR:[^\]]*\]/g,'').trim(), msgUniqueId)}</div>${meta}</div>`;
   // Remove any typing indicator
   el.querySelector('.typing')?.remove();
   el.appendChild(div);
@@ -12749,7 +12705,9 @@ function appendChatBubble(msg) {
 }
 
 // ══════════════════════════════════════════════════════════════════
-//  USER MESSAGE ACTIONS — Copy / Edit-in-place / Resubmit
+//  USER MESSAGE ACTIONS — programmatic only; no per-message button bar
+//  (removed at user request — buttons were too huge). Edit remains
+//  available via editUserMsg() with ephemeral CANCEL/SUBMIT while editing.
 // ══════════════════════════════════════════════════════════════════
 
 // ── Real session accessors (msgs() alias works too, but these mutate correctly)
@@ -12789,7 +12747,6 @@ window.editUserMsg = function(mid) {
   if(!msgEl || msgEl.dataset.editing==='1') return;
 
   var txtEl = msgEl.querySelector('.msg-text-content');
-  var actEl = msgEl.querySelector('.msg-actions');
   var m     = _getSessionMsgs().find(function(x){ return (x.id||'') === mid; });
   if(!txtEl || !m) return;
 
@@ -12812,15 +12769,15 @@ window.editUserMsg = function(mid) {
     sel.removeAllRanges(); sel.addRange(rng);
   } catch(e){}
 
-  // Swap action bar to CANCEL + SUBMIT
-  if(actEl) {
-    actEl.classList.add('editing');
-    actEl.innerHTML =
-      '<button class="msg-act-btn cancel" '
+  // Ephemeral CANCEL + SUBMIT only while editing (no standing per-message bar)
+  var editBtns = document.createElement('div');
+  editBtns.className = 'msg-edit-btns';
+  editBtns.innerHTML =
+      '<button class="msg-edit-cancel" '
       + 'onclick="window.cancelEditMsg(\''+mid+'\')" title="Cancel">✕ CANCEL</button>'
-      + '<button class="msg-act-btn" '
+      + '<button class="msg-edit-send" '
       + 'onclick="window.submitEditMsg(\''+mid+'\')" title="Submit edit and regenerate">↺ SUBMIT</button>';
-  }
+  txtEl.after(editBtns);
 
   // Keyboard shortcuts
   var kh = function(e){
@@ -12835,7 +12792,6 @@ window.cancelEditMsg = function(mid) {
   var msgEl = document.querySelector('[data-msg-id="'+mid+'"]');
   if(!msgEl) return;
   var txtEl = msgEl.querySelector('.msg-text-content');
-  var actEl = msgEl.querySelector('.msg-actions');
 
   // Restore original text
   if(txtEl) {
@@ -12849,14 +12805,7 @@ window.cancelEditMsg = function(mid) {
   delete msgEl.dataset.editing;
   delete msgEl.dataset.origText;
 
-  // Restore original action bar
-  if(actEl) {
-    actEl.classList.remove('editing');
-    actEl.innerHTML =
-      '<button class="msg-act-btn" onclick="copyUserMsg(this)" title="Copy">⬡ COPY</button>'
-    + '<button class="msg-act-btn" onclick="editUserMsg(\''+mid+'\')" title="Edit">✎ EDIT</button>'
-    + '<button class="msg-act-btn" onclick="resubmitUserMsg(\''+mid+'\')" title="Resend">↺ RESEND</button>';
-  }
+  var eb = msgEl.querySelector('.msg-edit-btns'); if(eb) eb.remove();
 };
 
 window.submitEditMsg = function(mid) {
