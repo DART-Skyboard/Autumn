@@ -44,7 +44,7 @@
   // Defaults derived from the palette's own colours, so a fresh palette's UI already matches its background + accent.
   function uiDefaults(p) {
     p = p || {}; var bg1 = hex6(p.bg1, '#05070d'), bg2 = hex6(p.bg2, '#14203a'), acc = hex6(p.accent, '#7ecfff');
-    return { on: true, surface: mixHex(bg1, '#000000', 0.15), surface2: bg2, button: mixHex(bg2, acc, 0.22), button2: mixHex(bg1, acc, 0.08), glow: acc, border: acc, opacity: 72, blur: 16, style: 'gradient', angle: 135 };
+    return { on: true, surface: mixHex(bg1, '#000000', 0.15), surface2: bg2, button: mixHex(bg2, acc, 0.22), button2: mixHex(bg1, acc, 0.08), glow: acc, border: acc, opacity: 72, blur: 16, style: 'gradient', angle: 135, buttonOpacity: 90, panelOpacity: 78, ashOpacity: 58, ashButtonOpacity: 94 };
   }
   function normUI(u, p) {
     var d = uiDefaults(p); if (!u || typeof u !== 'object') return null;
@@ -54,7 +54,11 @@
       button: hex6(u.button, d.button), button2: hex6(u.button2, d.button2),
       glow: hex6(u.glow, d.glow), border: hex6(u.border, d.border),
       opacity: clampN(u.opacity, 15, 100, d.opacity), blur: clampN(u.blur, 0, 40, d.blur),
-      style: u.style === 'solid' ? 'solid' : 'gradient', angle: clampN(u.angle, 0, 359, d.angle) % 360
+      style: u.style === 'solid' ? 'solid' : 'gradient', angle: clampN(u.angle, 0, 359, d.angle) % 360,
+      buttonOpacity: clampN(u.buttonOpacity, 30, 100, d.buttonOpacity),
+      panelOpacity: clampN(u.panelOpacity, 15, 100, d.panelOpacity),
+      ashOpacity: clampN(u.ashOpacity, 10, 100, d.ashOpacity),
+      ashButtonOpacity: clampN(u.ashButtonOpacity, 40, 100, d.ashButtonOpacity)
     };
   }
 
@@ -289,12 +293,12 @@
   function builtin(label) { return BUILTINS.filter(function (b) { return b.name === label; })[0] || null; }
   var VARS = ['--cyan', '--bg', '--bg2', '--border', '--tt-color'];
   var UI_VARS = ['--aut-ui-surface-fill', '--aut-ui-bubble-fill', '--aut-ui-input', '--aut-ui-btn-fill', '--aut-ui-btn-fill-hi', '--aut-ui-btn-border', '--aut-ui-border-soft',
-    '--aut-ui-glow', '--aut-ui-glow-a', '--aut-ui-glow-b', '--aut-ui-blur', '--aut-ui-ink', '--aut-ui-ink-dim', '--aut-ui-btn-ink', '--panel'];
+    '--aut-ui-glow', '--aut-ui-glow-a', '--aut-ui-glow-b', '--aut-ui-blur', '--aut-ui-ink', '--aut-ui-ink-dim', '--aut-ui-btn-ink', '--panel', '--aut-ash-fill', '--aut-ash-btn-fill', '--aut-ui-angle'];
   // p.ui → CSS vars + body.aut-ui-custom (rules in css()). No p / no p.ui / ui.on === false → the theme's own UI look.
   function applyUIVars(p) {
     var r = document.documentElement.style, b = document.body.style, u = p && p.ui ? normUI(p.ui, p) : null;
     if (!u || !u.on) { UI_VARS.forEach(function (v) { r.removeProperty(v); b.removeProperty(v); }); document.body.classList.remove('aut-ui-custom', 'aut-ui-light'); return; }
-    var a = u.opacity / 100, ba = Math.min(1, a + 0.08), g = u.style === 'gradient';
+    var a = u.panelOpacity / 100, ba = u.buttonOpacity / 100, g = u.style === 'gradient';
     var fill = function (c1, c2, al) { return g ? 'linear-gradient(' + u.angle + 'deg,' + rgba(c1, al) + ' 0%,' + rgba(c2, al) + ' 100%)' : rgba(c1, al); };
     var light = (lum(u.surface) + lum(u.surface2)) / 2 > 0.45 && a >= 0.5;
     var vals = {
@@ -306,6 +310,9 @@
       '--aut-ui-btn-border': rgba(u.border, 0.55), '--aut-ui-border-soft': rgba(u.border, 0.22),
       '--aut-ui-glow': u.glow, '--aut-ui-glow-a': rgba(u.glow, 0.55), '--aut-ui-glow-b': rgba(u.glow, 0.22),
       '--aut-ui-blur': u.blur + 'px', '--panel': rgba(u.surface, a),
+      '--aut-ash-fill': fill(u.surface, u.surface2, u.ashOpacity / 100),
+      '--aut-ash-btn-fill': fill(u.button, u.button2, u.ashButtonOpacity / 100),
+      '--aut-ui-angle': u.angle + 'deg',
       '--aut-ui-ink': light ? '#0d1218' : '', '--aut-ui-ink-dim': light ? '#3a4656' : '',
       // Button labels: dark ink on light fills, near-white on dark/vivid fills (theme --dim greys vanish on a strong fill).
       '--aut-ui-btn-ink': (lum(u.button) + lum(u.button2)) / 2 > 0.4 && ba >= 0.5 ? '#0b1018' : '#eef8ff'
@@ -430,6 +437,11 @@
       // Light surfaces: keep text readable.
       'body.aut-ui-custom.aut-ui-light{--text:var(--aut-ui-ink);--bright:var(--aut-ui-ink);--dim:var(--aut-ui-ink-dim)}',
       'body.aut-ui-custom.aut-ui-light .bubble,body.aut-ui-custom.aut-ui-light #chat-input,body.aut-ui-custom.aut-ui-light #aut-ta-box,body.aut-ui-custom.aut-ui-light #aut-ta-box input[type=text]{color:var(--aut-ui-ink)!important}',
+      // Ash Canvas: layer more transparent, controls opaque themed backing + contrast.
+      'body.aut-ui-custom #ash-canvas-drawer{background:var(--aut-ash-fill)!important;backdrop-filter:blur(var(--aut-ui-blur)) saturate(1.25)!important;-webkit-backdrop-filter:blur(var(--aut-ui-blur)) saturate(1.25)!important}',
+      'body.aut-ui-custom .ac-tool-btn,body.aut-ui-custom .ac-btn,body.aut-ui-custom .ac-socket,body.aut-ui-custom .ac-node{background:var(--aut-ash-btn-fill)!important;color:var(--aut-ui-btn-ink)!important;border-color:var(--aut-ui-btn-border)!important;text-shadow:0 1px 3px rgba(0,0,0,.55);box-shadow:0 2px 10px rgba(0,0,0,.35)}',
+      'body.aut-ui-custom .ac-section-label{color:var(--aut-ui-btn-ink)!important;opacity:.92;text-shadow:0 1px 4px rgba(0,0,0,.6)}',
+      'body.aut-ui-custom .ac-canvas-area{background:rgba(0,0,0,.22)!important}',
       '#aut-ta-msg{margin-top:8px;opacity:.75;min-height:12px;white-space:pre-wrap}'
     ].join('\n');
     document.head.appendChild(s);
@@ -488,7 +500,7 @@
       '<div class="row cp-fields">' + [['bg1', 'BG 1', d.bg1], ['bg2', 'BG 2', d.bg2], ['acc', 'ACCENT', d.accent]].map(function (f) {
         return field('data-pick', f[0], f[1], f[2]) + '<input type="hidden" id="aut-pe-' + f[0] + '" value="' + esc(f[2]) + '">';
       }).join('') + '</div>' +
-      '<div class="sec">UI SHADING</div><div class="row"><button data-uion="0">THEME DEFAULT</button><button data-uion="1">CUSTOM</button></div>' +
+      '<div class="sec">THEME CARD — OPACITY, GRADIENT + ALL SURFACES</div>' + '<div class="row"><button data-uion="0">THEME DEFAULT</button><button data-uion="1">CUSTOM</button></div>' +
       '<div id="aut-pe-ui">' +
       '<div class="sub">UI SURFACE · PANELS, SIDEBAR, CARDS, MODALS, CHAT</div><div class="row cp-fields">' +
         field('data-uipick', 'surface', 'SURFACE', ui.surface) + '<span class="grad-only">' + field('data-uipick', 'surface2', 'SURFACE 2', ui.surface2) + '</span></div>' +
@@ -501,6 +513,11 @@
       '<div class="sub">UI TRANSPARENCY</div>' +
       '<div class="row ui-sl"><span>OPACITY</span><input type="range" id="aut-pe-opacity" min="15" max="100" step="1" aria-label="UI opacity"><output id="aut-pe-opacity-o"></output></div>' +
       '<div class="row ui-sl"><span>BLUR</span><input type="range" id="aut-pe-blur" min="0" max="40" step="1" aria-label="Backdrop blur"><output id="aut-pe-blur-o"></output></div>' +
+      '<div class="sub">BUTTONS · POP-OUT / SLIDE-OUT PANELS · ASH CANVAS</div>' +
+      '<div class="row ui-sl"><span>BUTTONS</span><input type="range" id="aut-pe-buttonOpacity" min="30" max="100" step="1" aria-label="Button opacity"><output id="aut-pe-buttonOpacity-o"></output></div>' +
+      '<div class="row ui-sl"><span>PANELS</span><input type="range" id="aut-pe-panelOpacity" min="15" max="100" step="1" aria-label="Panel opacity"><output id="aut-pe-panelOpacity-o"></output></div>' +
+      '<div class="row ui-sl"><span>ASH LAYER</span><input type="range" id="aut-pe-ashOpacity" min="10" max="100" step="1" aria-label="Ash Canvas opacity"><output id="aut-pe-ashOpacity-o"></output></div>' +
+      '<div class="row ui-sl"><span>ASH BTNS</span><input type="range" id="aut-pe-ashButtonOpacity" min="40" max="100" step="1" aria-label="Ash Canvas button opacity"><output id="aut-pe-ashButtonOpacity-o"></output></div>' +
       '<div class="ui-demo" id="aut-pe-demo"><span style="flex:1">PANEL PREVIEW</span><span class="demo-btn" style="padding:5px 9px;border-radius:5px;border:1px solid">BUTTON</span><span class="demo-btn on" style="padding:5px 9px;border-radius:5px;border:1px solid">ACTIVE</span></div>' +
       '<button id="aut-pe-uireset" style="margin-top:6px">↺ RESET UI TO PALETTE</button>' +
       '</div>' +
@@ -523,7 +540,7 @@
       box.querySelectorAll('[data-uistyle]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-uistyle') === ui.style); });
       box.querySelectorAll('[data-uidir]').forEach(function (b) { b.classList.toggle('on', +b.getAttribute('data-uidir') === ui.angle); });
       box.querySelectorAll('[data-uipick]').forEach(function (b) { var v = ui[b.getAttribute('data-uipick')]; b.querySelector('.sw').style.background = v; b.querySelector('small').textContent = v.toUpperCase(); });
-      [['angle', '°'], ['opacity', '%'], ['blur', 'px']].forEach(function (x) { box.querySelector('#aut-pe-' + x[0]).value = ui[x[0]]; box.querySelector('#aut-pe-' + x[0] + '-o').textContent = ui[x[0]] + x[1]; });
+      [['angle', '°'], ['opacity', '%'], ['blur', 'px'], ['buttonOpacity', '%'], ['panelOpacity', '%'], ['ashOpacity', '%'], ['ashButtonOpacity', '%']].forEach(function (x) { box.querySelector('#aut-pe-' + x[0]).value = ui[x[0]]; box.querySelector('#aut-pe-' + x[0] + '-o').textContent = ui[x[0]] + x[1]; });
       // The little demo panel always shows the custom look, even while THEME DEFAULT is selected.
       var a = ui.opacity / 100, g = ui.style === 'gradient', f = function (c1, c2, al) { return g ? 'linear-gradient(' + ui.angle + 'deg,' + rgba(c1, al) + ',' + rgba(c2, al) + ')' : rgba(c1, al); };
       demo.style.background = f(ui.surface, ui.surface2, a); demo.style.backdropFilter = demo.style.webkitBackdropFilter = 'blur(' + ui.blur + 'px)';
@@ -533,7 +550,7 @@
     box.querySelectorAll('[data-uion]').forEach(function (b) { b.onclick = function () { ui.on = b.getAttribute('data-uion') === '1'; paintUI(); live(); }; });
     box.querySelectorAll('[data-uistyle]').forEach(function (b) { b.onclick = function () { ui.style = b.getAttribute('data-uistyle'); touch(); }; });
     box.querySelectorAll('[data-uidir]').forEach(function (b) { b.onclick = function () { ui.angle = +b.getAttribute('data-uidir'); touch(); }; });
-    ['angle', 'opacity', 'blur'].forEach(function (k) { box.querySelector('#aut-pe-' + k).oninput = function () { ui[k] = +this.value; touch(); }; });
+    ['angle', 'opacity', 'blur', 'buttonOpacity', 'panelOpacity', 'ashOpacity', 'ashButtonOpacity'].forEach(function (k) { box.querySelector('#aut-pe-' + k).oninput = function () { ui[k] = +this.value; touch(); }; });
     box.querySelector('#aut-pe-uireset').onclick = function () { ui = uiDefaults({ bg1: val('#aut-pe-bg1'), bg2: val('#aut-pe-bg2'), accent: val('#aut-pe-acc') }); paintUI(); live(); };
     box.querySelector('#aut-pe-prev').onclick = live;
     box.querySelector('#aut-pe-save').onclick = function () { var p = saveCustom(val('#aut-pe-name'), val('#aut-pe-bg1'), val('#aut-pe-bg2'), val('#aut-pe-acc'), d.id, ui); applyCustom(p); openPalette(p); };
