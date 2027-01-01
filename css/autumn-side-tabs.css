@@ -1,0 +1,26 @@
+/* Side tabs: proper margin from the edge (incl. safe-area),
+ * rounded on all corners once inset, readable touch target,
+ * never wider than the margin band. Stacking/gaps are set by
+ * js/autumn-side-tabs.js; this sheet only styles the result. */
+.aut-side-tab {
+  box-sizing: border-box !important;
+  max-width: 52px;
+  border-radius: 9px !important;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, .35);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.aut-side-tab:focus-visible {
+  outline: 2px solid var(--cyan, #00e5ff);
+  outline-offset: 2px;
+}
+/* Safe-area: keep inset tabs clear of notches / rounded corners. */
+@supports (left: env(safe-area-inset-left)) {
+  .aut-side-tab { --aut-edge: 6px; }
+}
+@media (max-width: 640px) {
+  .aut-side-tab { max-width: 44px; font-size: 11px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .aut-side-tab { max-width: 40px; }
+}
