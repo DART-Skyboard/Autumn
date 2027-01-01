@@ -194,9 +194,11 @@
         return { node: n, kind: LADDER_KIND[n],
                  angle: clampAngle(buoyancy.angle), reflex: 'variable-state' };
       }));
-    return { trace: trace, buoyancy: buoyancy, emotion: emotion,
+    var result = { trace: trace, buoyancy: buoyancy, emotion: emotion,
              kind: kind, ladder: ladder, tools: tools, checks: checks,
              solution: solutionKind, learned: learned };
+    result.propagation = propagate(result);
+    return result;
   }
 
 
@@ -292,7 +294,61 @@
              solution: base.solution, learned: base.learned };
   }
 
-  var api = { execute: execute, TOOLS: TOOLS, LADDER: LADDER,
+
+  /* Reflex-instance propagation model (NOT weighted feedforward
+   * layers): each Ash Tree neuron is a FULL reflex instance — it
+   * carries the whole order of operations inside itself. The network
+   * BUILDS rather than determines/matches: execution starts as ONE
+   * instance and propagates more instances across the chain only as
+   * orders of operation are needed to solve. Buoyancy's natural order
+   * is the reflexive shell around the orders. An instance spawns a
+   * child instance for each order it must run; children that solve
+   * locally spawn nothing further. */
+  function propagate(result) {
+    var instances = [];
+    var nextId = 0;
+    function spawn(order, parent, depth) {
+      var inst = { id: nextId++, order: order, parent: parent,
+                   depth: depth, children: [],
+                   buoyancy: result.buoyancy.angle };
+      instances.push(inst);
+      if (parent != null) instances[parent].children.push(inst.id);
+      return inst;
+    }
+    // One root instance: the whole reflex, buoyancy shell first.
+    var root = spawn('buoyancy-shell', null, 0);
+    // Foundation/Reflex/Performance inside the root shell.
+    ['Foundation', 'Reflex', 'Performance'].forEach(function (phase) {
+      spawn(phase, root.id, 1);
+    });
+    // Tool sheets only where load exists.
+    result.tools.filter(function (t) { return t.load > 0; })
+      .forEach(function (t) {
+        var ti = spawn('tool:' + t.tool, root.id, 1);
+        t.phases.forEach(function (ph) { spawn(ph, ti.id, 2); });
+      });
+    // Emotional accents actually present.
+    result.emotion.accents.forEach(function (a) {
+      spawn('emotion:' + a.name, root.id, 1);
+    });
+    // 63-check instance (per allocation, sigma).
+    spawn('frp-63-checks', root.id, 1);
+    // Data-kind instance.
+    spawn('data-kind:' + result.kind.inbound, root.id, 1);
+    // Ladder orders only as needed to solve — this is the chain
+    // propagating: each working order spawns from the previous.
+    var prev = root.id;
+    result.ladder.forEach(function (name) {
+      var inst = spawn('order:' + name, prev, 1);
+      prev = inst.id;
+    });
+    spawn('solution:' + result.solution, prev, 1);
+    spawn('learned-shell64-state', root.id, 1);
+    return { instances: instances, count: instances.length,
+             model: 'reflex-instance-propagation' };
+  }
+
+  var api = { execute: execute, propagate: propagate, TOOLS: TOOLS, LADDER: LADDER,
               ORDERS25: ORDERS25, LAYERS: LAYERS, switchEq: switchEq,
               parseTags: parseTags, parseAsh: parseAsh, runAsh: runAsh,
               ACCENTS: ACCENTS, emotionOf: emotionOf };

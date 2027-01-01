@@ -402,7 +402,10 @@
     if (!mesh.userData.__home) mesh.userData.__home = mesh.position.clone();
     return mesh.userData.__home;
   }
-  window._reflexMapExecute = function(trace){
+  // Reflex-instance propagation: trace groups are instances spawning
+  // only as orders are needed (see autumn-ash-order.js propagate()).
+  window._reflexMapExecute = function(trace, propagation){
+    window.__reflexInstanceCount = propagation ? propagation.count : null;
     if (!ensureAttached() || !trace || !trace.length) return;
     // Resolve node names to meshes (exact text, then contains).
     function resolve(name){

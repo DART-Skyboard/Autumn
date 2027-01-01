@@ -740,7 +740,7 @@
             intent: o.intent || null });
           allocation.ashOrder = ashOrder;
           if (typeof global._reflexMapExecute === 'function') {
-            global._reflexMapExecute(ashOrder.trace);
+            global._reflexMapExecute(ashOrder.trace, ashOrder.propagation);
           }
         } catch (e) { ashOrder = null; }
       }
