@@ -18422,6 +18422,23 @@ window.ashMazeExportJSX = function() {
 
 window.ashSendToChat = function() {
   const code = document.getElementById('ash-editor')?.value || _ashState.ashCode;
+  // Data mapping: sculpted map -> order of operations, session-scoped
+  // context for this thread; mingles via shell64 socket research
+  // (Ergo/journal/native/training/web) and condenses to journal+native.
+  try {
+    var map = (window._ac && window._ac.nodes) ? {
+      nodes: window._ac.nodes, links: window._ac.links || [] } : null;
+    if (map && window.AutumnAshOrder) {
+      var mapped = window.AutumnAshOrder.mapCanvas(map, { prompt: code });
+      window.__ashCanvasContext = mapped;
+      try { sessionStorage.setItem('autumn.ashCanvasContext',
+        JSON.stringify({ canvas: mapped.canvas, ladder: mapped.ladder,
+          buoyancy: mapped.buoyancy, emotion: mapped.emotion })); } catch(e){}
+      if (window._reflexMapExecute) {
+        window._reflexMapExecute(mapped.trace, mapped.propagation);
+      }
+    }
+  } catch(e){}
   const inp = document.getElementById('chat-input');
   if (inp) { inp.value = '▸ash run: ' + code.split('\n')[0].slice(0,60); }
   document.getElementById('tools-overlay')?.classList.remove('open');

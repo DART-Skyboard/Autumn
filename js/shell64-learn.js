@@ -739,6 +739,9 @@
             mediaKinds: o.mediaKinds || [],
             intent: o.intent || null });
           allocation.ashOrder = ashOrder;
+          if (global.__ashCanvasContext) {
+            allocation.ashCanvas = global.__ashCanvasContext.canvas;
+          }
           if (typeof global._reflexMapExecute === 'function') {
             global._reflexMapExecute(ashOrder.trace, ashOrder.propagation);
           }

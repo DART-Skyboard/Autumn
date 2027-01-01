@@ -348,7 +348,61 @@
              model: 'reflex-instance-propagation' };
   }
 
-  var api = { execute: execute, propagate: propagate, TOOLS: TOOLS, LADDER: LADDER,
+
+  /* Ash Canvas data mapping: a user-sculpted map sent for execution
+   * manipulates the neural network data directly. Nodes (Natural
+   * Tools) -> tool sheets with load; shell links (geo/mar/aero) ->
+   * buoyancy Foundation/Reflex/Performance weights; emo socket ->
+   * emotional accent; usr socket -> session context; eod socket ->
+   * outbound; links -> simultaneous working connections. The mapped
+   * state executes through the same order of operations (alternate
+   * execution perspective), mingles with shell64 socket / Ergo /
+   * journal / native / training trees / web via operate() research,
+   * and condenses into journal + native shell64 variable state.
+   * Session-scoped: stored per chat session, feeds that thread. */
+  function mapCanvas(map, ctx) {
+    ctx = ctx || {};
+    var nodes = (map && map.nodes) || [];
+    var links = (map && map.links) || [];
+    var toolLoad = {};
+    var shell = { geo: 0, mar: 0, aero: 0 };
+    var sockets = {};
+    nodes.forEach(function (n) {
+      var tool = n.tool || 'Maze';
+      toolLoad[tool] = (toolLoad[tool] || 0) + 1;
+      (n.shellLinks || []).forEach(function (sh) {
+        var k = String(sh).replace('__route', '');
+        if (shell[k] !== undefined) shell[k] += 1;
+        else sockets[k] = true;
+      });
+    });
+    var total = Math.max(1, shell.geo + shell.mar + shell.aero);
+    var buoyancy = {
+      foundation: shell.geo / total,
+      reflex: (shell.mar - shell.aero) / total,
+      performance: shell.aero / total
+    };
+    var emotionText = sockets.emo ? 'feel happy wonder' : '';
+    var prompt = ctx.prompt || ('Ash Canvas map: ' + nodes.length +
+      ' nodes, ' + links.length + ' links, tools ' +
+      Object.keys(toolLoad).map(function (t) {
+        return toolLoad[t] + 'x' + t; }).join(' ') + ' ' + emotionText);
+    var result = execute(prompt, { mediaKinds: ctx.mediaKinds || [],
+                                   units: Math.max(1, nodes.length) });
+    // Sculpted loads override character-derived tool load.
+    result.tools.forEach(function (t) {
+      if (toolLoad[t.tool]) t.load = toolLoad[t.tool];
+    });
+    result.buoyancy.foundation = buoyancy.foundation;
+    result.buoyancy.performance = buoyancy.performance;
+    result.canvas = { nodes: nodes.length, links: links.length,
+      toolLoad: toolLoad, shell: shell, sockets: Object.keys(sockets),
+      sessionScoped: true };
+    result.propagation = propagate(result);
+    return result;
+  }
+
+  var api = { execute: execute, propagate: propagate, mapCanvas: mapCanvas, TOOLS: TOOLS, LADDER: LADDER,
               ORDERS25: ORDERS25, LAYERS: LAYERS, switchEq: switchEq,
               parseTags: parseTags, parseAsh: parseAsh, runAsh: runAsh,
               ACCENTS: ACCENTS, emotionOf: emotionOf };
