@@ -84,5 +84,37 @@
       ((global.__ashEnergy || 0.4) - state.mat.uniforms.uEnergy.value) * 0.05;
     if (global._brpnCamera) state.mesh.quaternion.copy(global._brpnCamera.quaternion);
   }
+  // Speaking-avatar reactivity: TTS word boundaries (viseme pulses)
+  // + media playback analyser bands drive SDF deformation energy.
+  global.__ashEnergy = 0.4;
+  global.__autumnViseme = function (word) {
+    var w = String(word || '').toLowerCase();
+    var vowels = (w.match(/[aeiou]/g) || []).length;
+    global.__ashEnergy = Math.min(1.4,
+      0.35 + (w.length ? vowels / w.length * 1.6 : 0.3));
+  };
+  document.addEventListener('play', function (e) {
+    var el = e.target;
+    if (!el || (el.tagName !== 'AUDIO' && el.tagName !== 'VIDEO')) return;
+    try {
+      var ctx = global.__ashAudioCtx ||
+        (global.__ashAudioCtx = new (global.AudioContext ||
+          global.webkitAudioContext)());
+      if (!el.__ashAnalyser) {
+        var src = ctx.createMediaElementSource(el);
+        var an = ctx.createAnalyser(); an.fftSize = 128;
+        src.connect(an); an.connect(ctx.destination);
+        el.__ashAnalyser = an;
+      }
+      var data = new Uint8Array(el.__ashAnalyser.frequencyBinCount);
+      (function sample() {
+        if (el.paused) return;
+        el.__ashAnalyser.getByteFrequencyData(data);
+        var sum = 0; for (var i = 0; i < data.length; i++) sum += data[i];
+        global.__ashEnergy = 0.3 + (sum / data.length / 255) * 1.2;
+        requestAnimationFrame(sample);
+      })();
+    } catch (err) { /* playback reactivity is best-effort */ }
+  }, true);
   global.AutumnSDFOrb = { attach: attach, tick: tick, state: state };
 })(typeof window !== 'undefined' ? window : globalThis);
