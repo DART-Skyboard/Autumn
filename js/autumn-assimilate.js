@@ -62,6 +62,9 @@
     s = cleanSentence(s);
     if (s.length < 25 || s.length > 320) return false;
     if (/may refer to:|disambiguation|stylized as|romantic crime film|directed, produced|stars .* in the title roles/i.test(s)) return false;
+    // Identification-difficulty recital never leads (or joins) a
+    // factual synthesis: "may be difficult to distinguish from..."
+    if (/\b(difficult|hard|easy) to (distinguish|tell apart|identify)\b|\bdistinguish(ed)? from\b|\bconfused with\b|\blooks? (very )?similar to\b/i.test(s)) return false;
     if (/^(see also|references|external links)\b/i.test(s)) return false;
     // Truncated extract fragments ("...and", "...") never compose.
     if (/(\.\.\.|\u2026)\s*$/.test(s)) return false;
@@ -69,6 +72,38 @@
     if (/\b(also known as|commonly known as)\b/i.test(s) && s.length > 200) return false;
     var lc = s.toLowerCase();
     return keys.some(function (k) { return lc.indexOf(k) !== -1; });
+  }
+  /* Factual synthesis ordering: definition sentence first
+   * ("X is/are ..."), then habitat/range, then traits/other.
+   * Role 0 definition, 1 habitat, 2 everything else. */
+  function sentenceRole(s, keys) {
+    var lc = String(s || '').toLowerCase();
+    var verb = lc.search(/\b(is|are|was|were|refers to|means)\b/);
+    if (verb > 0 && verb < 90) {
+      var head = lc.slice(0, verb);
+      var subjectHit = (keys || []).some(function (k) {
+        return head.indexOf(k) !== -1;
+      });
+      // "A black hole is...", "The axolotl is...", pack facts whose
+      // subject is the topic even when the keyword list is thin.
+      var pronounSubject = /^(it|this|that|they|he|she|its|their|there)\b/.test(head.trim());
+      if (!pronounSubject && (subjectHit ||
+          /^(a|an|the)\s+[\w-]+(\s+[\w-]+){0,3}\s*$/.test(head.trim() + ' ') ||
+          /^[a-z][\w-]*(\s+[\w-]+){0,2}\s*$/.test(head.trim() + ' '))) {
+        return 0;
+      }
+    }
+    if (/\b(inhabit\w*|lives? in|found in|native to|habitat|wetlands?|lakes?|rivers?|oceans?|forests?|range[sd]? (from|across)|originally from|comes? from)\b/i.test(s)) {
+      return 1;
+    }
+    return 2;
+  }
+  function orderFactual(items, keys) {
+    return items.map(function (item, i) {
+      return { item: item, i: i, role: sentenceRole(item.text, keys) };
+    }).sort(function (a, b) {
+      return (a.role - b.role) || (a.i - b.i);
+    }).map(function (x) { return x.item; });
   }
   function scoreSentence(s, keys, sourceWeight) {
     var lc = s.toLowerCase(), score = sourceWeight || 0;
@@ -503,11 +538,14 @@
       if (code) return code;
       if (!got.items.length) return null;
       // Wrong-sense guard: sky-blue must carry Rayleigh/scatter.
-      var chosen = pack
+      // Pool wider than the final 3 so a definition sentence
+      // ranked below habitat/trait material can still lead.
+      var pool = pack
         ? got.items.filter(function (i) {
             return i.source === 'static-pack';
-          }).concat(got.items).slice(0, 3)
-        : got.items.slice(0, 3);
+          }).concat(got.items)
+        : got.items.slice();
+      var chosen = orderFactual(pool, got.keys);
       if (pack && pack.id === 'sky') {
         chosen = got.items.filter(function (i) {
           return /rayleigh|scatter/i.test(i.text);
@@ -692,7 +730,9 @@
     BOOK_TOPICS: BOOK_TOPICS, CODE_TOPICS: CODE_TOPICS,
     setLibraryIndex: setLibraryIndex,
     getLibraryIndex: getLibraryIndex, syncLibrary: syncLibrary,
-    condenseNew: condenseNew, codeAnswer: codeAnswer };
+    condenseNew: condenseNew, codeAnswer: codeAnswer,
+    sentenceRole: sentenceRole, orderFactual: orderFactual,
+    usableSentence: usableSentence };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }

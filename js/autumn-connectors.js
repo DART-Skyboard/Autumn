@@ -1454,6 +1454,15 @@
         });
         if (/\b(film|movie|adaptation|stylized as)\b/.test(ls) &&
             !/\b(film|movie)\b/i.test(prompt)) score -= 6;
+        // Identification-difficulty recital never answers; a
+        // definition sentence ("X is/are ...") leads instead.
+        if (/\b(difficult|hard|easy) to (distinguish|tell apart|identify)\b|\bdistinguish(ed)? from\b|\bconfused with\b/.test(ls)) score -= 12;
+        var defVerb = ls.search(/\b(is|are|was|were)\b/);
+        if (defVerb > 0 && defVerb < 90 &&
+            !/\b(film|movie|adaptation)\b/.test(ls) &&
+            qWords.some(function (w) {
+              return ls.slice(0, defVerb).indexOf(w) !== -1;
+            })) score += 5;
         if (/^(it|this|that)\b/.test(ls)) score -= 1;
         if (score > bestScore) { bestScore = score; best = s; }
       });
