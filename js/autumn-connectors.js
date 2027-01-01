@@ -45,6 +45,7 @@
   var HF_CONNECTION_KEY = 'autumn.hf.connection.v1';
   var HF_TOKEN_KEY = 'autumn.hf.token.v1';
   var ERGO_CHAT_KEY = 'autumn.ergo.chat.v1';
+  var ERGO_META_KEY = 'autumn.ergo.connection.v1';
   var HF_WHOAMI_URL = 'https://huggingface.co/api/whoami-v2';
   var HF_AUTHORIZE_URL = 'https://huggingface.co/oauth/authorize';
   var HF_TOKEN_URL = 'https://huggingface.co/oauth/token';
@@ -59,6 +60,65 @@
 
   var ergoManifest = null;   // in-memory copy of the fetched index.json
   var ergoFetchedAt = null;
+  // Unmistakable connection state machine: idle|connecting|connected|error.
+  // Persisted meta (fetchedAt/shards/method) survives panel reopen/reload
+  // even if the manifest itself exceeds localStorage quota.
+  var ergoConnState = 'idle';
+  var ergoConnError = null;
+  var lastToast = null;      // {kind:'ok'|'error'|'info', text, at}
+  var mountedPanel = null;
+  function setToast(kind, text) {
+    lastToast = { kind: kind, text: text, at: new Date().toISOString() };
+  }
+  function refreshPanel() {
+    if (mountedPanel && typeof document !== 'undefined' &&
+        document.body && document.body.contains(mountedPanel)) {
+      renderPanel(mountedPanel);
+    }
+  }
+  function readMeta() {
+    try {
+      var raw = global && global.localStorage &&
+        global.localStorage.getItem(ERGO_META_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function writeMeta(meta) {
+    try {
+      if (!global || !global.localStorage) return;
+      if (meta == null) global.localStorage.removeItem(ERGO_META_KEY);
+      else global.localStorage.setItem(ERGO_META_KEY, JSON.stringify(meta));
+    } catch (e) {}
+  }
+  // Single source of truth for pill/button/toast rendering + tests.
+  function connectionState() {
+    var manifest = storedManifest();
+    var meta = readMeta();
+    var summary = manifest
+      ? fixSummary(summarizeManifest(manifest), manifest) : null;
+    var state = ergoConnState;
+    if (state === 'idle' && (manifest || meta)) state = 'connected';
+    var shardsDone = summary ? summary.shards_done
+      : (meta ? meta.shards_done : undefined);
+    var shardsTotal = summary ? summary.shards_total
+      : (meta ? meta.shards_total : undefined);
+    var fetchedAt = ergoFetchedAt || (meta ? meta.fetchedAt : null);
+    var pill = state === 'connected' ? '\u25cf Connected'
+      : state === 'connecting' ? '\u25cc Connecting\u2026'
+      : state === 'error' ? '\u25cf Connection failed'
+      : '\u25cb Not connected';
+    return {
+      state: state, pill: pill,
+      connected: state === 'connected',
+      connecting: state === 'connecting',
+      error: state === 'error' ? ergoConnError : null,
+      shards_done: shardsDone, shards_total: shardsTotal,
+      complete: summary ? summary.complete : (meta ? meta.complete : undefined),
+      fetchedAt: fetchedAt,
+      method: meta ? meta.method : null,
+      toast: lastToast
+    };
+  }
 
   /* ---------------- auth / admin gate (pure) ---------------- */
 
@@ -153,8 +213,11 @@
       name: 'Ergo Shell64',
       url: ERGO_BUCKET_URL,
       indexUrl: ERGO_INDEX_URL,
-      connected: !!manifest,
-      fetchedAt: ergoFetchedAt,
+      connected: !!manifest || !!readMeta(),
+      state: connectionState().state,
+      pill: connectionState().pill,
+      error: ergoConnError,
+      fetchedAt: ergoFetchedAt || (readMeta() || {}).fetchedAt || null,
       complete: summary ? summary.complete : undefined,
       shards_done: summary ? summary.shards_done : undefined,
       shards_total: summary ? summary.shards_total : undefined,
@@ -277,6 +340,10 @@
         return r;
       });
     }).catch(function (err) {
+      ergoConnState = storedManifest() ? 'connected' : 'error';
+      ergoConnError = String((err && err.message) || err);
+      setToast('error', '\u25cf Hugging Face sign-in failed: ' + ergoConnError);
+      refreshPanel();
       return { ok: false, action: 'connector.hf.connect',
         error: 'hf-auth-failed',
         message: 'Hugging Face rejected that token: ' +
@@ -290,9 +357,13 @@
         st.removeItem(HF_TOKEN_KEY);
         st.removeItem(HF_CONNECTION_KEY);
         st.removeItem(STORAGE_KEY);
+        st.removeItem(ERGO_META_KEY);
       } catch (e) {}
     }
     ergoManifest = null; ergoFetchedAt = null;
+    ergoConnState = 'idle'; ergoConnError = null; writeMeta(null);
+    setToast('info', '\u25cb Disconnected from Ergo / Hugging Face.');
+    refreshPanel();
     return { ok: true, action: 'connector.hf.disconnect',
       result: hfStatus() };
   }
@@ -440,7 +511,13 @@
     // Public bucket: no HF login and no Autumn sign-in required. If the
     // user connected HF (OAuth/token), the Bearer token rides along for
     // private buckets / rate limits.
+    ergoConnState = 'connecting'; ergoConnError = null;
+    setToast('info', '\u25cc Connecting to Ergo Shell64 on Hugging Face\u2026');
+    refreshPanel();
     if (!fetchFn()) {
+      ergoConnState = 'error'; ergoConnError = 'fetch() is not available here.';
+      setToast('error', '\u25cf Connection failed: ' + ergoConnError);
+      refreshPanel();
       return Promise.resolve({
         ok: false, action: 'connector.ergo.connect',
         error: 'fetch-unavailable', message: 'fetch() is not available here.'
@@ -461,6 +538,14 @@
         } catch (e) { /* manifest may exceed storage quota; memory copy kept */ }
         if (!hfConnection()) setHfConnection(hfToken() ? 'token' : 'public', null);
         var summary = fixSummary(summarizeManifest(manifest), manifest);
+        ergoConnState = 'connected'; ergoConnError = null;
+        writeMeta({ fetchedAt: ergoFetchedAt, shards_done: summary.shards_done,
+          shards_total: summary.shards_total, complete: summary.complete,
+          method: hfToken() ? 'token' : 'public' });
+        setToast('ok', '\u25cf Connected to Ergo Shell64 — ' +
+          summary.shards_done + '/' + summary.shards_total +
+          ' shards, ' + ergoFetchedAt);
+        refreshPanel();
         return {
           ok: true, action: 'connector.ergo.connect',
           result: {
@@ -476,10 +561,15 @@
         };
       })
       .catch(function (err) {
+        ergoConnState = storedManifest() ? 'connected' : 'error';
+        ergoConnError = String((err && err.message) || err);
+        setToast('error', '\u25cf Connection failed: ' + ergoConnError +
+          ' (check network / Hugging Face reachability, then Connect again)');
+        refreshPanel();
         return {
           ok: false, action: 'connector.ergo.connect',
           error: 'fetch-failed',
-          message: String((err && err.message) || err)
+          message: ergoConnError
         };
       });
   }
@@ -962,6 +1052,8 @@
     list: list,
     ergoStatus: ergoStatus,
     connectErgo: connectErgo,
+    connectionState: connectionState,
+    disconnectHuggingFace: disconnectHuggingFace,
     hfStatus: hfStatus,
     connectHuggingFaceToken: connectHuggingFaceToken,
     disconnectHuggingFace: disconnectHuggingFace,
@@ -1031,6 +1123,12 @@
       '.autumn-connectors-panel a{color:var(--cyan,#00ffcc);word-break:break-all}',
       '.autumn-connectors-panel .ac-note{opacity:.8;font-size:12px}',
       '.autumn-connectors-panel .ac-status{font-size:12px;opacity:.92;word-break:break-word}',
+      '.autumn-connectors-panel .ac-pill{display:inline-block;margin:4px 0;padding:3px 12px;border-radius:999px;font:700 12px system-ui,sans-serif;border:1px solid}',
+      '.autumn-connectors-panel .ac-pill-ok{color:#062;background:rgba(0,255,170,.85);border-color:rgba(0,255,170,.9)}',
+      '.autumn-connectors-panel .ac-pill-off{color:inherit;background:rgba(128,128,128,.25);border-color:rgba(128,128,128,.6)}',
+      '.autumn-connectors-panel .ac-pill-busy{color:#430;background:rgba(255,200,60,.9);border-color:rgba(255,200,60,.9)}',
+      '.autumn-connectors-panel .ac-pill-err{color:#fff;background:rgba(220,40,40,.9);border-color:rgba(220,40,40,.9)}',
+      '.autumn-connectors-panel .ac-toast{margin:6px 0;padding:7px 10px;border-radius:8px;font:600 12px system-ui,sans-serif;background:var(--aut-ui-bubble-fill,rgba(255,255,255,.12));border:1px solid var(--aut-ui-border-soft,rgba(0,255,204,.35))}',
       '.autumn-connectors-panel button{cursor:pointer;margin:6px 6px 0 0;padding:5px 12px;border-radius:7px;',
       ' border:1px solid var(--aut-ui-btn-border,var(--border,rgba(0,255,204,.35)));',
       ' background:var(--aut-ui-btn-fill,rgba(0,255,204,.08));color:var(--aut-ui-btn-ink,var(--text,#c8e6f0));',
@@ -1086,6 +1184,7 @@
   }
 
   function renderPanel(panel) {
+    mountedPanel = panel;
     var a = authState();
     panel.textContent = '';
 
@@ -1138,7 +1237,26 @@
     ergoLink.target = '_blank';
     ergoLink.rel = 'noopener noreferrer';
     panel.appendChild(ergoLink);
+    var cs = connectionState();
+    var pillCls = cs.state === 'connected' ? 'ac-pill ac-pill-ok'
+      : cs.state === 'connecting' ? 'ac-pill ac-pill-busy'
+      : cs.state === 'error' ? 'ac-pill ac-pill-err' : 'ac-pill ac-pill-off';
+    panel.appendChild(el('div', pillCls, cs.pill +
+      (cs.connected && cs.shards_total !== undefined
+        ? ' — ' + cs.shards_done + '/' + cs.shards_total + ' shards' : '') +
+      (cs.error ? ' — ' + cs.error : '')));
+    if (cs.toast) panel.appendChild(el('div', 'ac-toast', cs.toast.text));
+    if (cs.fetchedAt) panel.appendChild(el('div', 'ac-status',
+      'Connected at: ' + cs.fetchedAt +
+      (cs.method ? ' (' + cs.method + ')' : '')));
     panel.appendChild(el('div', 'ac-status', 'Status: ' + ergo.status));
+    var hfPill = el('div', hf.hasToken || hf.username
+      ? 'ac-pill ac-pill-ok' : 'ac-pill ac-pill-off',
+      (hf.hasToken || hf.username)
+        ? '\u25cf Hugging Face signed in' +
+          (hf.username ? ' as ' + hf.username : '')
+        : '\u25cb Hugging Face: public (no login)');
+    panel.appendChild(hfPill);
     panel.appendChild(el('div', 'ac-status',
       'Hugging Face: ' + hf.status));
     panel.appendChild(el('p', 'ac-note',
@@ -1150,15 +1268,24 @@
       'shell64 states on Hugging Face, and trains the native index. ' +
       'That is decoded-index lookup, not inference: Ergo cannot ' +
       'generate text yet (no tokenizer / forward pass / expert routing).'));
-    panel.appendChild(actionButton(
-      ergo.connected ? 'Reconnect (public)' : 'Connect', true, '',
-      function () { return connectErgo(); }));
-    panel.appendChild(actionButton('Sign in with Hugging Face', true, '',
-      function () { return startHfOAuth(); }));
-    if (hf.connected || hf.hasToken) {
+    if (cs.connecting) {
+      var busyBtn = el('button', null, '\u25cc Connecting\u2026');
+      busyBtn.type = 'button'; busyBtn.disabled = true;
+      panel.appendChild(busyBtn);
+    } else if (cs.connected) {
+      var connBtn = el('button', null, '\u25cf Connected');
+      connBtn.type = 'button'; connBtn.disabled = true;
+      panel.appendChild(connBtn);
+      panel.appendChild(actionButton('Reconnect', true, '',
+        function () { return connectErgo(); }));
       panel.appendChild(actionButton('Disconnect', true, '',
         function () { return disconnectHuggingFace(); }));
+    } else {
+      panel.appendChild(actionButton('Connect', true, '',
+        function () { return connectErgo(); }));
     }
+    panel.appendChild(actionButton('Sign in with Hugging Face', true, '',
+      function () { return startHfOAuth(); }));
     var tokenRow = el('div');
     var tokenInput = el('input');
     tokenInput.type = 'password';
