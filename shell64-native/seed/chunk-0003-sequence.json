@@ -1,146 +1,403 @@
 {
   "id": "chunk-0003-sequence",
   "kind": "rule",
+  "family": "syntax",
   "entries": [
     {
-      "key": "sequence:word-boundary",
-      "tool": "s",
+      "key": "sequence:worked-example",
+      "tool": "m",
       "field": true,
       "kind": "db",
+      "mag": 0,
+      "prec": 1,
       "angle": 0,
+      "state": "mfdb0.0",
       "value": {
+        "text": "(1+1=)",
+        "rule": "mfdb0.0=(1+1=): field angle is the mean of -0.1, +0.1, -0.1, 0.0; kind db because members mix"
+      },
+      "shell": "GEO",
+      "frp": "Foundation",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "members": [
+        "md-0.1",
+        "mdb0.1",
+        "md-0.1",
+        "md0.0"
+      ],
+      "provenance": "field-mean",
+      "src": "seed:ash-radian encode()",
+      "affinityTool": "m",
+      "seedState": "md-0.1",
+      "seedTool": "m"
+    },
+    {
+      "key": "sequence:word-boundary",
+      "tool": "e",
+      "field": true,
+      "kind": "db",
+      "mag": 16,
+      "prec": 1,
+      "angle": 1.6,
+      "state": "efdb1.6",
+      "value": {
+        "text": "(a )",
         "rule": "whitespace or punctuation bounds a word"
-      }
+      },
+      "shell": "MAR",
+      "frp": "Foundation",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "members": [
+        "ed+0.1",
+        "edb3.2"
+      ],
+      "provenance": "field-mean",
+      "src": "seed:ash-radian encode()",
+      "affinityTool": "s",
+      "seedState": "ed+0.1",
+      "seedTool": "e"
     },
     {
       "key": "sequence:sentence-order",
-      "tool": "s",
+      "tool": "m",
       "field": true,
-      "kind": "d+",
-      "angle": 15,
+      "kind": "db",
+      "mag": 14,
+      "prec": 1,
+      "angle": 1.4,
+      "state": "mfdb1.4",
       "value": {
-        "rule": "subject precedes predicate in a declarative sentence"
-      }
+        "text": "(Aa.)",
+        "rule": "subject precedes predicate in a declarative sentence (example Aa.)"
+      },
+      "shell": "GEO",
+      "frp": "Reflex",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "members": [
+        "ed+3.1",
+        "ed+0.1",
+        "mdb1.2"
+      ],
+      "provenance": "field-mean",
+      "src": "seed:ash-radian encode()",
+      "affinityTool": "s",
+      "seedState": "ed+3.1",
+      "seedTool": "e"
     },
     {
       "key": "sequence:open-before-close",
-      "tool": "e",
-      "field": false,
-      "kind": "d+",
-      "angle": 20,
+      "tool": "m",
+      "field": true,
+      "kind": "db",
+      "mag": 7,
+      "prec": 1,
+      "angle": 0.7,
+      "state": "mfdb0.7",
       "value": {
+        "text": "(())",
         "rule": "an opening bracket is matched by its closing bracket, innermost first"
-      }
+      },
+      "shell": "GEO",
+      "frp": "Performance",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "members": [
+        "mdb0.7",
+        "mdb0.8"
+      ],
+      "provenance": "field-mean",
+      "src": "seed:ash-radian encode()",
+      "affinityTool": "e",
+      "seedState": "mdb0.7",
+      "seedTool": "m"
     },
     {
       "key": "sequence:quote-pair",
       "tool": "e",
       "field": true,
       "kind": "db",
-      "angle": 9,
+      "mag": 34,
+      "prec": 1,
+      "angle": 3.4,
+      "state": "efdb3.4",
       "value": {
+        "text": "(\"\")",
         "rule": "quotation marks occur in open/close pairs"
-      }
+      },
+      "shell": "MAR",
+      "frp": "Performance",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "members": [
+        "edb3.4",
+        "edb3.4"
+      ],
+      "provenance": "field-mean",
+      "src": "seed:ash-radian encode()",
+      "affinityTool": "e",
+      "seedState": "edb3.4",
+      "seedTool": "e"
     },
     {
       "key": "sequence:operator-between-operands",
       "tool": "m",
       "field": true,
       "kind": "db",
-      "angle": 18,
+      "mag": 0,
+      "prec": 1,
+      "angle": 0,
+      "state": "mfdb0.0",
       "value": {
+        "text": "(1+1)",
         "rule": "a binary operator sits between two operands"
-      }
+      },
+      "shell": "GEO",
+      "frp": "Foundation",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "members": [
+        "md-0.1",
+        "mdb0.1",
+        "md-0.1"
+      ],
+      "provenance": "field-mean",
+      "src": "seed:ash-radian encode()",
+      "affinityTool": "m",
+      "seedState": "md-0.1",
+      "seedTool": "m"
     },
     {
       "key": "sequence:terminator-ends-sentence",
       "tool": "k",
       "field": false,
       "kind": "d-",
-      "angle": -30,
+      "mag": 300,
+      "prec": 1,
+      "angle": 30,
+      "state": "kd-30.0",
       "value": {
         "rule": ". ? or ! ends a sentence"
-      }
+      },
+      "shell": "AERO",
+      "frp": "Performance",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "provenance": "rule",
+      "src": "affinity:grammar-reference (not a seed state)",
+      "affinityTool": "k",
+      "seedState": "mdb1.2",
+      "seedTool": "m"
     },
     {
       "key": "sequence:capital-after-terminator",
       "tool": "h",
       "field": false,
       "kind": "d+",
+      "mag": 225,
+      "prec": 1,
       "angle": 22.5,
+      "state": "hd+22.5",
       "value": {
         "rule": "a sentence begins capitalized after a terminator"
-      }
+      },
+      "shell": "AERO",
+      "frp": "Reflex",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "provenance": "rule",
+      "src": "affinity:grammar-reference (not a seed state)",
+      "affinityTool": "h",
+      "seedState": "ed+3.1",
+      "seedTool": "e"
     },
     {
       "key": "sequence:whitespace-separates-words",
       "tool": "e",
       "field": false,
       "kind": "d",
+      "mag": 0,
+      "prec": 1,
       "angle": 0,
+      "state": "ed0.0",
       "value": {
-        "rule": "whitespace separates words and is itself neutral"
-      }
+        "rule": "whitespace separates words and is itself neutral (affinity; seed state for space is edb3.2)"
+      },
+      "shell": "MAR",
+      "frp": "Performance",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "provenance": "rule",
+      "src": "affinity:grammar-reference (not a seed state)",
+      "affinityTool": "e",
+      "seedState": "edb3.2",
+      "seedTool": "e"
     },
     {
       "key": "sequence:digit-run",
       "tool": "m",
       "field": true,
       "kind": "d-",
-      "angle": -4.5,
+      "mag": 2,
+      "prec": 1,
+      "angle": 0.2,
+      "state": "mfd-0.2",
       "value": {
+        "text": "(123)",
         "rule": "consecutive digits form one number"
-      }
+      },
+      "shell": "GEO",
+      "frp": "Foundation",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "members": [
+        "md-0.1",
+        "md-0.2",
+        "md-0.3"
+      ],
+      "provenance": "field-mean",
+      "src": "seed:ash-radian encode()",
+      "affinityTool": "m",
+      "seedState": "md-0.1",
+      "seedTool": "m"
     },
     {
       "key": "sequence:decimal-point-in-number",
       "tool": "m",
       "field": false,
-      "kind": "db",
-      "angle": -2.5,
+      "kind": "db-",
+      "mag": 25,
+      "prec": 1,
+      "angle": 2.5,
+      "state": "mdb-2.5",
       "value": {
         "rule": "a '.' between digits is a decimal point, not a terminator"
-      }
+      },
+      "shell": "GEO",
+      "frp": "Performance",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "provenance": "rule",
+      "src": "affinity:grammar-reference (not a seed state)",
+      "affinityTool": "m",
+      "seedState": "mdb1.2",
+      "seedTool": "m"
     },
     {
       "key": "sequence:comma-in-list",
-      "tool": "s",
+      "tool": "m",
       "field": true,
       "kind": "db",
-      "angle": -10,
+      "mag": 4,
+      "prec": 1,
+      "angle": 0.4,
+      "state": "mfdb0.4",
       "value": {
+        "text": "(a,b)",
         "rule": "commas separate list items; final item may follow a conjunction"
-      }
+      },
+      "shell": "GEO",
+      "frp": "Foundation",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "members": [
+        "ed+0.1",
+        "mdb1.1",
+        "ed+0.2"
+      ],
+      "provenance": "field-mean",
+      "src": "seed:ash-radian encode()",
+      "affinityTool": "s",
+      "seedState": "ed+0.1",
+      "seedTool": "e"
     },
     {
       "key": "sequence:newline-paragraph-break",
       "tool": "e",
       "field": false,
       "kind": "d-",
-      "angle": -20,
+      "mag": 200,
+      "prec": 1,
+      "angle": 20,
+      "state": "ed-20.0",
       "value": {
         "rule": "a blank line breaks paragraphs"
-      }
+      },
+      "shell": "MAR",
+      "frp": "Performance",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "provenance": "rule",
+      "src": "affinity:grammar-reference (not a seed state)",
+      "affinityTool": "e",
+      "seedState": "edb1.0",
+      "seedTool": "e"
     },
     {
       "key": "sequence:field-mean",
-      "tool": "e",
+      "tool": "m",
       "field": true,
       "kind": "db",
+      "mag": 0,
+      "prec": 1,
       "angle": 0,
+      "state": "mfdb0.0",
       "value": {
-        "rule": "a field state carries the mean angle of its members"
-      }
+        "text": "(1+)",
+        "rule": "a field state carries the truncated mean angle of its members; kind db when members mix data and building data"
+      },
+      "shell": "GEO",
+      "frp": "Foundation",
+      "emotion": "neutral",
+      "sigma": 0,
+      "count": 1,
+      "members": [
+        "md-0.1",
+        "mdb0.1"
+      ],
+      "provenance": "field-mean",
+      "src": "seed:ash-radian encode()",
+      "affinityTool": "e",
+      "seedState": "md-0.1",
+      "seedTool": "m"
     },
     {
-      "key": "sequence:angle-limit",
-      "tool": "m",
+      "key": "sequence:scissors-cut",
+      "tool": "r",
       "field": false,
-      "kind": "db",
-      "angle": 45,
+      "kind": "db-",
+      "mag": 28,
+      "prec": 1,
+      "angle": 2.8,
+      "state": "rdb-2.8",
       "value": {
-        "rule": "every Tool Radian angle stays within -45..45 degrees; no weight decimals"
-      }
+        "rule": "Scissors cuts/separates a sequence (affinity, negative both)"
+      },
+      "shell": "GEO",
+      "frp": "Foundation",
+      "emotion": "apathetic",
+      "sigma": -22,
+      "count": 1,
+      "provenance": "rule",
+      "src": "affinity:grammar-reference (not a seed state)",
+      "affinityTool": "r",
+      "seedState": "ed+1.8",
+      "seedTool": "e"
     }
   ]
 }

@@ -1,0 +1,113 @@
+{
+ "file_size": 859772,
+ "tensors": {
+  "layers.1.ffn_norm.weight": {
+   "source_dtype": "f32",
+   "coding": "direct",
+   "states": 5000,
+   "dict_entries": null,
+   "source_sha256": "f62380c2fbce36c7cad9e87319eae91f9b7791b858ba7eba4605ac7a7e5f0cf7",
+   "states_sha256": "09e27af3ab837d56fa9816728c3051ff10ffa62693aecfa25833d2540b5cb439",
+   "first_states": [
+    40466622,
+    41469907,
+    40760737,
+    39458357,
+    39535352,
+    40693762,
+    41689277,
+    40454117
+   ]
+  },
+  "layers.1.attention.wo.weight": {
+   "source_dtype": "bf16",
+   "coding": "ans",
+   "states": 80015,
+   "dict_entries": 39971,
+   "source_sha256": "d940e014161ee84569b61804806e7c9da4691eb52fe0d61c5731d6b44c40859a",
+   "states_sha256": "dcc93c9289e9be0839c54b20c83d9bce07f7b7de803fc8c874a3f50730760806",
+   "first_states": [
+    1372019,
+    1371723,
+    1372015,
+    1371743,
+    1371592,
+    1208264,
+    1208685,
+    1371893
+   ]
+  },
+  "tok_embeddings.weight": {
+   "source_dtype": "f32",
+   "coding": "direct",
+   "states": 30002,
+   "dict_entries": null,
+   "source_sha256": "0eebf4a587e93aaacb6b263802abc87c33b17ee2a0f4259715b3c551ba595fea",
+   "states_sha256": "1b00489c3bc947ab52c8cd5d5c2c1b883a17ae8e8b0096179334c0f06ca56390",
+   "first_states": [
+    2622265538,
+    4102435590,
+    2281908051,
+    3687089651,
+    3138024300,
+    3712169282,
+    3639092236,
+    4113176187
+   ]
+  },
+  "layers.1.feed_forward.up_proj": {
+   "source_dtype": "mxfp4_e2m1",
+   "coding": "ans",
+   "states": 100004,
+   "dict_entries": 16,
+   "source_sha256": "99d71146d855dab158303d1dfa9e9f48e4c87be1d60b6f3d4ca7ca53b9709b88",
+   "states_sha256": "0149566aeab22793af52e573bf0a310517933da611f66f0e8e955c30524eeb2d",
+   "first_states": [
+    25026,
+    27138,
+    27202,
+    27266,
+    27330,
+    27394,
+    27458,
+    27522
+   ]
+  },
+  "layers.30.feed_forward.down_proj": {
+   "source_dtype": "mxfp4_e2m1",
+   "coding": "ans",
+   "states": 8192,
+   "dict_entries": 1,
+   "source_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+   "states_sha256": "3ad8328c49293d0e65936623928b74b0c7cae0185fc9b50258c273fd3f8276fd",
+   "first_states": [
+    25026,
+    25026,
+    25026,
+    25026,
+    25026,
+    25026,
+    25026,
+    25026
+   ]
+  },
+  "layers.1.feed_forward.up_proj_scale": {
+   "source_dtype": "e8m0",
+   "coding": "ans",
+   "states": 40001,
+   "dict_entries": 27,
+   "source_sha256": "fc98f7ae9e8c4bd3d44486b47b778e73eeb7fb969808e7546d0857cb04f55572",
+   "states_sha256": "6386307e8ad88126c3ea0ce0eb3f7ffdf567feb146b9b36d0c0c0d8730afe944",
+   "first_states": [
+    43714,
+    43459,
+    43589,
+    43584,
+    43590,
+    43576,
+    43575,
+    43576
+   ]
+  }
+ }
+}

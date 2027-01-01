@@ -7,25 +7,25 @@
       "id": "chunk-0001-grammar",
       "order": 0,
       "kind": "grammar",
-      "states": 14,
-      "checksum": "20793276",
-      "bytes": 1947
+      "states": 22,
+      "checksum": "50929472",
+      "bytes": 10763
     },
     {
       "id": "chunk-0002-punctuation",
       "order": 1,
       "kind": "grammar",
       "states": 19,
-      "checksum": "fcf7a246",
-      "bytes": 2454
+      "checksum": "2f437359",
+      "bytes": 6617
     },
     {
       "id": "chunk-0003-sequence",
       "order": 2,
       "kind": "rule",
-      "states": 14,
-      "checksum": "4ee4bbed",
-      "bytes": 2143
+      "states": 15,
+      "checksum": "75b2e61b",
+      "bytes": 6334
     }
   ],
   "assembly": {

@@ -44,7 +44,10 @@ async function main() {
       chunk.entries.forEach((e) => {
         assert.ok(Native.TOOLS.includes(e.tool));
         assert.ok(Native.ENTRY_KINDS.includes(e.kind));
-        assert.ok(e.angle >= -45 && e.angle <= 45, e.key + ' angle in degrees');
+        assert.ok(e.angle >= 0 && e.angle <= 45, e.key + ' angle is a magnitude');
+        assert.ok(Number.isInteger(e.mag) && e.prec >= 1 && e.prec <= 6, e.key);
+        assert.strictEqual(Native.formatState(e), e.state, e.key);
+        assert.deepStrictEqual(Native.parseState(e.state).state, e.state);
         assert.strictEqual(typeof e.field, 'boolean');
       });
     });
@@ -106,7 +109,7 @@ async function main() {
 
   await test('assemble verifies checksums and order', () => {
     const tampered = JSON.parse(JSON.stringify(chunksById));
-    tampered[chunks[0].id].entries[0].angle = 1;
+    tampered[chunks[0].id].entries[0].value = { tampered: true };
     assert.throws(() => Native.assemble(manifest, tampered), /checksum mismatch/);
 
     const reordered = JSON.parse(JSON.stringify(manifest));
@@ -131,6 +134,208 @@ async function main() {
   await test('buildManifest reproduces the seed manifest checksums', () => {
     const built = Native.buildManifest(chunks, { created: manifest.created });
     assert.deepStrictEqual(built, manifest);
+  });
+
+  /* ---- Tool Radian state grammar (SPEC §3 / ash-radian) ---- */
+
+  await test('parse/format round-trip incl. db- and precision 1..6', () => {
+    for (const state of ['md-0.1', 'mdb0.1', 'md0.0', 'mfdb0.0',
+        'mfdb-0.02', 'rd+45.0', 'hd-45.000000', 'edb9.4', 'pfd+0.000001',
+        'sdb-12.5', 'kdb0.0']) {
+      const parsed = Native.parseState(state);
+      assert.ok(parsed, state);
+      assert.strictEqual(Native.formatState(parsed), state);
+      assert.strictEqual(parsed.state, state);
+      assert.ok(Number.isInteger(parsed.mag));
+    }
+    const neg = Native.parseState('mfdb-0.02');
+    assert.strictEqual(neg.tool, 'm');
+    assert.strictEqual(neg.field, true);
+    assert.strictEqual(neg.kind, 'db-');
+    assert.strictEqual(neg.mag, 2);
+    assert.strictEqual(neg.prec, 2);
+    assert.strictEqual(neg.signedAngle, -0.02);
+    assert.strictEqual(Native.TOOL_NAMES.h, 'Hammer/Rock');
+    assert.deepStrictEqual(Native.ENTRY_KINDS, ['d-', 'd+', 'db', 'db-', 'd']);
+  });
+
+  await test('sign lives in kind; >45 and illegal states rejected', () => {
+    for (const bad of ['md-45.1', 'mdb45.1', 'md-45.000001', 'md0.1',
+        'md-0.0', 'md+0.0', 'mdb-0.0', 'md0', 'md-0', 'xd-0.1',
+        'md-0.1234567', 'mfd-0.1x', 'md--0.1', '', null, 42]) {
+      assert.strictEqual(Native.parseState(bad), null, JSON.stringify(bad));
+    }
+    assert.ok(Native.parseState('md-45.0'));
+    assert.ok(Native.parseState('md-44.999999'));
+    // Entry validation: neutral d only at 0.0, d-/d+ non-zero,
+    // signed angle numeral and float-drift angles rejected.
+    const base = { key: 'x', tool: 'm', field: false, value: null };
+    const badEntries = [
+      { ...base, kind: 'd', mag: 300, prec: 1, angle: 30, state: 'md30.0' },
+      { ...base, kind: 'd-', mag: 0, prec: 1, angle: 0, state: 'md-0.0' },
+      { ...base, kind: 'd+', mag: 0, prec: 1, angle: 0, state: 'md+0.0' },
+      { ...base, kind: 'db-', mag: 0, prec: 1, angle: 0, state: 'mdb-0.0' },
+      { ...base, kind: 'd-', mag: 451, prec: 1, angle: 45.1, state: 'md-45.1' },
+      { ...base, kind: 'd-', mag: 1, prec: 1, angle: -0.1, state: 'md-0.1' },
+      { ...base, kind: 'd-', mag: 1, prec: 7, angle: 0.1, state: 'md-0.1' },
+      { ...base, kind: 'd-', mag: 1.5, prec: 1, angle: 0.15, state: 'md-0.1' },
+      { ...base, kind: 'd-', mag: 1, prec: 1, angle: 0.1234567, state: 'md-0.1' },
+      { ...base, kind: 'd-', mag: 2, prec: 1, angle: 0.2, state: 'md-0.1' },
+    ];
+    badEntries.forEach((e) => {
+      assert.strictEqual(Native.validateEntry(e).ok, false,
+        JSON.stringify(e) + ' -> ' + Native.validateEntry(e).errors);
+    });
+    assert.throws(() => Native.formatState(
+      { tool: 'm', field: false, kind: 'd', mag: 1, prec: 1 }), /inconsistent/);
+    assert.throws(() => Native.formatState(
+      { tool: 'm', field: false, kind: 'd-', angle: -0.1, prec: 1 }), /magnitude/);
+  });
+
+  await test('worked example: 1=md-0.1, +=mdb0.1, ==md0.0, mfdb0.0=(1+1=)', () => {
+    assert.strictEqual(Native.encodeChar('1'), 'md-0.1');
+    assert.strictEqual(Native.encodeChar('+'), 'mdb0.1');
+    assert.strictEqual(Native.encodeChar('='), 'md0.0');
+    const enc = Native.encode('(1+1=)');
+    assert.deepStrictEqual(enc.tokens.map((t) => t.state),
+      ['md-0.1', 'mdb0.1', 'md-0.1', 'md0.0']);
+    assert.deepStrictEqual(enc.members, enc.tokens.map((t) => t.state));
+    assert.strictEqual(enc.field, 'mfdb0.0');
+    // Seed table spot checks (ash-radian seed()).
+    assert.strictEqual(Native.encodeChar('9'), 'md-0.9');
+    assert.strictEqual(Native.encodeChar('a'), 'ed+0.1');
+    assert.strictEqual(Native.encodeChar('z'), 'ed+2.6');
+    assert.strictEqual(Native.encodeChar('A'), 'ed+3.1');
+    assert.strictEqual(Native.encodeChar('Z'), 'ed+5.6');
+    assert.strictEqual(Native.encodeChar('.'), 'mdb1.2');
+    assert.strictEqual(Native.encodeChar(','), 'mdb1.1');
+  });
+
+  await test('field members ordered; angle is truncated mean, db if mixed', () => {
+    assert.strictEqual(
+      Native.fieldState(['md-0.1', 'mdb0.1', 'md-0.1', 'md0.0']).state, 'mfdb0.0');
+    assert.strictEqual(Native.fieldState(['md-0.1', 'md-0.2']).state, 'mfd-0.1');
+    assert.strictEqual(Native.fieldState(['ed+0.1', 'ed+0.2']).state, 'efd+0.1');
+    // Mixed data + building data, negative mean -> db-.
+    assert.strictEqual(Native.fieldState(['md-0.3', 'ed+0.1']).state, 'mfdb-0.1');
+    // Order is preserved in members even though the mean is order-free.
+    const entry = Native.entryFromState('mfdb0.0', 'field:(1+1=)',
+      { text: '(1+1=)' },
+      { members: ['md-0.1', 'mdb0.1', 'md-0.1', 'md0.0'], count: 1, src: 'test' });
+    assert.deepStrictEqual(Native.validateEntry(entry).errors, []);
+    const wrongMean = { ...entry, members: ['md-0.1', 'md-0.1'] };
+    assert.strictEqual(Native.validateEntry(wrongMean).ok, false);
+    const noMembers = { ...entry };
+    delete noMembers.members;
+    assert.strictEqual(Native.validateEntry(noMembers).ok, false);
+  });
+
+  await test('63 checkpoints: 7 tools x 3 shells x 3 FRP, sigma+emotion', () => {
+    const cps = Native.checkpoints();
+    assert.strictEqual(cps.length, 63);
+    assert.strictEqual(new Set(cps.map((c) => c.tool + c.shell + c.frp)).size, 63);
+    assert.deepStrictEqual(Native.SHELLS, ['GEO', 'MAR', 'AERO']);
+    assert.deepStrictEqual(Native.FRP_STAGES,
+      ['Foundation', 'Reflex', 'Performance']);
+    assert.strictEqual(Native.stageOf('1'), 'Foundation');
+    assert.strictEqual(Native.stageOf('+'), 'Reflex');
+    assert.strictEqual(Native.stageOf('.'), 'Performance');
+    // Neutral baseline adds nothing; emotion valence signs the context
+    // angle (values match ash-radian context()).
+    assert.strictEqual(Native.contextAngle('1', {}), null);
+    assert.strictEqual(Native.contextAngle('1', { emotion: 'neutral' }), null);
+    assert.strictEqual(Native.contextAngle('1', { emotion: 'worried', shell: 'MAR' }), -78);
+    assert.strictEqual(Native.contextAngle('1', { emotion: 'happy', shell: 'MAR' }), 63);
+    const detail = Native.contextDetail('1', { emotion: 'worried', shell: 'MAR' });
+    assert.strictEqual(detail.checkpoints.length, 63);
+    assert.strictEqual(detail.emotion.name, 'worried');
+    assert.strictEqual(detail.emotion.tool, 'p');
+    assert.strictEqual(detail.sigma.m, detail.masterSigma);
+    assert.deepStrictEqual(Object.keys(detail.sigma).sort(),
+      ['e', 'h', 'k', 'm', 'p', 'r', 's']);
+    assert.strictEqual(Object.keys(Native.EMOTIONS).length, 26);
+  });
+
+  await test('mean-angle assignment: seed + contexts, truncated, clamped', () => {
+    assert.strictEqual(Native.assignAngle('1', []).state, 'md-0.1');
+    assert.strictEqual(Native.assignAngle('1', [-3, -5]).state, 'md-0.3');
+    assert.strictEqual(Native.assignAngle('1', [-2], 2).state, 'md-0.15');
+    assert.strictEqual(Native.assignAngle('1', [-9999]).state, 'md-45.0');
+    assert.strictEqual(Native.assignAngle('=', [100]).state, 'md0.0');
+    // Context from the 63 checks folds in as one context angle.
+    const ctx = Native.contextAngle('1', { emotion: 'worried', shell: 'MAR' });
+    assert.strictEqual(Native.assignAngle('1', [ctx]).state, 'md-3.9');
+  });
+
+  await test('condensation: count/src, repeats raise count, separate precision', () => {
+    const entries = Native.condense(['1+1=', '1+1='], { src: 'math tutor example' });
+    const byText = {};
+    entries.forEach((e) => { byText[e.value.text] = e; });
+    assert.strictEqual(byText['1'].state, 'md-0.1');
+    assert.strictEqual(byText['1'].count, 4);
+    assert.strictEqual(byText['(1+1=)'].state, 'mfdb0.0');
+    assert.strictEqual(byText['(1+1=)'].count, 2);
+    assert.strictEqual(byText['(1+1=)'].src, 'math tutor example');
+    assert.deepStrictEqual(byText['(1+1=)'].members,
+      ['md-0.1', 'mdb0.1', 'md-0.1', 'md0.0']);
+    entries.forEach((e) =>
+      assert.deepStrictEqual(Native.validateEntry(e).errors, [], e.key));
+    // Sharing a state is allowed by default...
+    const shared = Native.condense(['1+1=2', '1+1=']);
+    assert.strictEqual(
+      shared.filter((e) => e.field).every((e) => e.state === 'mfdb0.0'), true);
+    // ...separate:true gains decimal places (<= 6) instead of a new type.
+    const separated = Native.condense(['1+1=2', '1+1='], { separate: true });
+    const fields = separated.filter((e) => e.field);
+    assert.strictEqual(fields[0].state, 'mfdb0.0');
+    assert.strictEqual(fields[1].state, 'mfdb-0.02');
+    assert.strictEqual(fields[1].prec, 2);
+    // Growth into an existing entry set; field byte cap stops sequences.
+    const grown = Native.condenseInto(entries.slice(), '2+2=');
+    assert.ok(grown.some((e) => e.value.text === '(2+2=)'));
+    const capped = Native.condense('1+1=', { maxBytes: 1 });
+    assert.strictEqual(capped.some((e) => e.field), false);
+  });
+
+  await test('seed covers all 7 tools, Scissors, worked example, affinity labels', () => {
+    const all = chunks.flatMap((c) => c.entries);
+    assert.deepStrictEqual([...new Set(all.map((e) => e.tool))].sort(),
+      ['e', 'h', 'k', 'm', 'p', 'r', 's']);
+    const byKey = {};
+    all.forEach((e) => { byKey[e.key] = e; });
+    assert.strictEqual(byKey['char:1'].state, 'md-0.1');
+    assert.strictEqual(byKey['char:+'].state, 'mdb0.1');
+    assert.strictEqual(byKey['char:='].state, 'md0.0');
+    assert.strictEqual(byKey['sequence:worked-example'].state, 'mfdb0.0');
+    assert.deepStrictEqual(byKey['sequence:worked-example'].members,
+      ['md-0.1', 'mdb0.1', 'md-0.1', 'md0.0']);
+    assert.ok(byKey['tool:scissors'].tool === 'r');
+    assert.strictEqual(byKey['sequence:angle-limit'], undefined);
+    // Seed/field-mean entries match seed()/fieldState; affinity/rule
+    // entries are explicitly labelled with their seed state.
+    all.forEach((e) => {
+      assert.ok(['seed', 'affinity', 'field-mean', 'rule'].includes(e.provenance), e.key);
+      assert.ok(Native.SHELLS.includes(e.shell), e.key);
+      assert.ok(Native.FRP_STAGES.includes(e.frp), e.key);
+      assert.ok(e.emotion && Number.isInteger(e.sigma), e.key);
+      assert.strictEqual(e.count, 1, e.key);
+      assert.ok(typeof e.src === 'string' && e.src.length, e.key);
+      if (e.field) {
+        assert.ok(Array.isArray(e.members) && e.members.length, e.key);
+        assert.strictEqual(Native.fieldState(e.members, e.prec).state, e.state, e.key);
+      }
+      if (e.provenance === 'seed') assert.strictEqual(e.state, e.seedState, e.key);
+      if (e.provenance === 'affinity' || e.provenance === 'rule') {
+        assert.ok(Native.parseState(e.seedState), e.key);
+      }
+    });
+    assert.strictEqual(byKey['punct:period'].state, 'mdb1.2');
+    assert.strictEqual(byKey['punct:period'].affinityTool, 'k');
+    assert.strictEqual(byKey['class:digit'].state, 'mfd-0.45');
+    // Chunk kinds map to Training families.
+    assert.strictEqual(Native.CHUNK_KIND_FAMILIES.grammar.family, 'grammar');
+    assert.strictEqual(Native.CHUNK_KIND_FAMILIES.rule.family, 'syntax');
+    chunks.forEach((c) => assert.ok(Native.TRAINING_FAMILIES.includes(c.family)));
   });
 
   /* ---- Ergo / Transmute constants ---- */

@@ -105,15 +105,7 @@
   }
 
   function firstShardUrl(manifest) {
-    if (!manifest || typeof manifest !== 'object') return null;
-    var list = manifest.shards || manifest.files || manifest.parts || null;
-    var first = Array.isArray(list) ? list[0] : null;
-    var path = null;
-    if (typeof first === 'string') path = first;
-    else if (first && typeof first === 'object') {
-      path = first.url || first.path || first.file || first.name || null;
-    }
-    if (!path && typeof manifest.first_shard === 'string') path = manifest.first_shard;
+    var path = firstShardPath(manifest);
     if (!path) return null;
     if (/^https?:\/\//i.test(path)) return path;
     return ERGO_RESOLVE_BASE + String(path).replace(/^\/+/, '');
@@ -162,10 +154,10 @@
   /*
    * Connect = fetch shell64/index.json and keep the manifest (memory +
    * localStorage). Signed-in users only. This does NOT download the model:
-   * full in-browser inference would need the .s64c decoder (rANS) plus
-   * range-fetch streaming, and the ~500GB model cannot load whole. The
-   * integration point this connector provides is manifest inspection and
-   * (admin-only) header inspection via Range requests.
+   * the ~500GB model cannot load whole. The .s64c decoder
+   * (js/shell64-decoder.js, window.Shell64Decoder) range-fetches shard
+   * headers/dictionaries/chunks on demand; see converseErgo() below.
+   * Full in-browser inference is still out of scope.
    */
   function connectErgo() {
     if (!isSignedIn()) {
@@ -204,9 +196,9 @@
             shards_done: summary.shards_done,
             shards_total: summary.shards_total,
             fetchedAt: ergoFetchedAt,
-            note: 'Manifest stored. Full in-browser inference needs the ' +
-              '.s64c decoder (rANS) + range-fetch; the ~500GB model ' +
-              'cannot load whole.'
+            note: 'Manifest stored. Shard lookup needs ' +
+              'js/shell64-decoder.js (range-fetch .s64c decoder); ' +
+              'the ~500GB model cannot load whole.'
           }
         };
       })
@@ -286,6 +278,111 @@
         error: 'fetch-failed', message: String((err && err.message) || err)
       };
     });
+  }
+
+  /*
+   * ADMIN-ONLY Ergo lookup ("converse"): prompt allocation result in
+   * (autumn-grammar-reference allocate() shape), decoded .s64c index
+   * entries out. Delegates to js/shell64-decoder.js
+   * (window.Shell64Decoder.createErgoClient) with the bucket resolve
+   * base; shardPath defaults to the first shard named by the manifest.
+   * Bounded by maxTensors / maxStatesPerTensor; ANS chunks are fetched
+   * whole (see shell64-decoder.js header). This is lookup/inspection,
+   * not inference. Admin-gated like inspectErgoHeader because it
+   * handles model-file bytes.
+   */
+  function ergoDecoder() {
+    return (global && global.Shell64Decoder) || null;
+  }
+
+  function converseErgo(allocation, options) {
+    options = options || {};
+    if (!isAdmin()) {
+      return Promise.resolve({
+        ok: false, action: 'connector.ergo.converse', error: 'admin-only',
+        message: 'Admin-only: handling the model file is restricted to ' +
+          'the admin account (' + adminUsername() + ').'
+      });
+    }
+    var decoder = ergoDecoder();
+    if (!decoder || typeof decoder.createErgoClient !== 'function') {
+      return Promise.resolve({
+        ok: false, action: 'connector.ergo.converse',
+        error: 'decoder-not-loaded',
+        message: 'Load js/shell64-decoder.js first (window.Shell64Decoder).'
+      });
+    }
+    var ready = (options.shardPath || storedManifest())
+      ? Promise.resolve({ ok: true })
+      : connectErgo();
+    return ready.then(function (connected) {
+      if (!connected.ok) return connected;
+      var shardPath = options.shardPath || firstShardPath(ergoManifest);
+      if (!shardPath) {
+        return {
+          ok: false, action: 'connector.ergo.converse',
+          error: 'no-shard-in-manifest',
+          message: 'Manifest names no shard file; pass options.shardPath.'
+        };
+      }
+      var client = decoder.createErgoClient({
+        baseUrl: ERGO_RESOLVE_BASE,
+        fetchImpl: fetchFn() || undefined
+      });
+      return client.converse(allocation, {
+        shardPath: shardPath,
+        maxTensors: options.maxTensors,
+        perGroup: options.perGroup,
+        maxStatesPerTensor: options.maxStatesPerTensor,
+        sampleStates: options.sampleStates
+      }).then(function (result) {
+        return {
+          ok: true, action: 'connector.ergo.converse', result: result
+        };
+      });
+    }).catch(function (err) {
+      return {
+        ok: false, action: 'connector.ergo.converse',
+        error: 'converse-failed',
+        message: String((err && err.message) || err)
+      };
+    });
+  }
+
+  // First shard path (not URL) named by the manifest, if any.
+  function firstShardPath(manifest) {
+    if (!manifest || typeof manifest !== 'object') return null;
+    var list = manifest.shards || manifest.files || manifest.parts || null;
+    var first = Array.isArray(list) ? list[0] : null;
+    var path = null;
+    if (typeof first === 'string') path = first;
+    else if (first && typeof first === 'object') {
+      path = first.path || first.file || first.name || first.url || null;
+    }
+    if (!path && typeof manifest.first_shard === 'string') {
+      path = manifest.first_shard;
+    }
+    // Real bucket index shape: manifest is an object keyed by source
+    // shard with {output: 'shell64/model-00002-of-00065.s64c', ...},
+    // and tensor_files maps tensor name -> shard path.
+    if (!path && manifest.manifest && typeof manifest.manifest === 'object') {
+      var keys = Object.keys(manifest.manifest).sort();
+      for (var i = 0; i < keys.length && !path; i++) {
+        var entry = manifest.manifest[keys[i]];
+        if (entry && typeof entry.output === 'string') path = entry.output;
+      }
+    }
+    if (!path && manifest.tensor_files &&
+        typeof manifest.tensor_files === 'object') {
+      var tfKeys = Object.keys(manifest.tensor_files);
+      if (tfKeys.length) path = manifest.tensor_files[tfKeys[0]];
+    }
+    if (!path) return null;
+    if (/^https?:\/\//i.test(path)) {
+      return path.indexOf(ERGO_RESOLVE_BASE) === 0
+        ? path.slice(ERGO_RESOLVE_BASE.length) : path;
+    }
+    return String(path).replace(/^\/+/, '');
   }
 
   /* ---------------- Native Shell64 (Ash Tree) ---------------- */
@@ -392,6 +489,8 @@
     ergoStatus: ergoStatus,
     connectErgo: connectErgo,
     inspectErgoHeader: inspectErgoHeader,
+    converseErgo: converseErgo,
+    ergoDecoderLoaded: function () { return !!ergoDecoder(); },
     nativeStatus: nativeStatus,
     buildNative: function () { return nativeAction('build'); },
     assembleNative: function () { return nativeAction('assemble'); },
@@ -502,11 +601,10 @@
     panel.appendChild(el('div', 'ac-status', 'Status: ' + ergo.status));
     panel.appendChild(el('p', 'ac-note',
       'Connect fetches shell64/index.json (complete / shards_done / ' +
-      'shards_total) and stores the manifest. Full in-browser inference ' +
-      'needs the .s64c decoder (rANS) + range-fetch streaming — the ' +
-      '~500GB model cannot load whole. This connector is the integration ' +
-      'point for manifest inspection and, for the admin, header ' +
-      'inspection via Range requests.'));
+      'shards_total) and stores the manifest. The ~500GB model cannot ' +
+      'load whole; with js/shell64-decoder.js loaded, the admin can ' +
+      'range-fetch shard headers and decoded index entries ' +
+      '(converseErgo) on demand.'));
     panel.appendChild(actionButton('Connect', a.signedIn,
       'Sign in to enable account connectors',
       function () { return connectErgo(); }));
