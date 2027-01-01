@@ -639,6 +639,7 @@
   //  POLL — SHA-diff, 3s
   // ══════════════════════════════════════════════════════════════════════════
   function _poll(){
+    if(MIST.open)_mistPresence();
     // Retry buffered events whose node positions are now known
     if(_pendingObs.length){
       var stillPending=[];
@@ -816,7 +817,7 @@
       '#mist-trigger:hover{background:rgba(0,229,255,.07);border-color:rgba(0,229,255,.45)}',
       '.mt-icon{width:16px;height:16px;display:flex;align-items:center;justify-content:center;font-size:11px;transition:all .3s}',
       '.mt-icon.mi-active{filter:drop-shadow(0 0 4px #00e5ff);opacity:1}.mt-icon.mi-locked{opacity:.14}.mt-icon.mi-ready{opacity:.6}',
-      '#mist-overlay{position:fixed;right:36px;top:140px;z-index:9400;width:min(250px,calc(100vw - 48px));display:flex;flex-direction:column;',
+      '#mist-overlay{position:fixed;right:36px;top:96px;z-index:9400;width:min(380px,calc(100vw - 48px));max-height:calc(100vh - 120px);overflow-y:auto;display:flex;flex-direction:column;',
         'transform:translateX(calc(100% + 44px));transition:transform .32s cubic-bezier(.23,1,.32,1),opacity .32s;opacity:0;pointer-events:none}',
       '#mist-overlay.mist-open{transform:translateX(0);opacity:1;pointer-events:all}',
       '#mist-menu{background:rgba(255,255,255,.05);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);',
@@ -837,7 +838,7 @@
       '.db.db-active{border-color:rgba(0,229,255,.9);color:#00e5ff;box-shadow:0 0 6px rgba(0,229,255,.3)}',
       '#mist-new{margin-left:auto;background:transparent;border:1px solid rgba(0,229,255,.5);color:#00e5ff;text-shadow:0 0 5px rgba(0,229,255,.4);padding:2px 7px;border-radius:3px;cursor:pointer;font-family:var(--font-d,monospace);font-size:.25rem;letter-spacing:1px}',
       '#mist-canvas-wrap{background:rgba(255,255,255,.05);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);',
-        'border:1px solid rgba(0,229,255,.18);border-radius:0 0 7px 7px;padding:7px;display:flex;flex-direction:column;align-items:center;gap:3px}',
+        'border:1px solid rgba(0,229,255,.18);border-bottom:none;padding:7px;display:flex;flex-direction:column;align-items:center;gap:3px}',
       '#mist-maze-canvas{display:block;touch-action:none;cursor:crosshair;border:1px solid rgba(0,229,255,.1);border-radius:2px}',
       '#mist-status{font-family:var(--font-d,monospace);font-size:.24rem;letter-spacing:2px;color:rgba(0,229,255,.38);text-align:center;min-height:13px}',
       '.mist-solved{animation:mist-win 1.1s ease-in-out 3}',
@@ -848,16 +849,19 @@
       '.mst-mode-btn.mst-mode-active{border-color:rgba(0,229,255,.9);color:#00e5ff;background:rgba(0,229,255,.08);text-shadow:0 0 5px rgba(0,229,255,.4)}',
       '.mst-mode-sep{width:1px;align-self:stretch;background:rgba(0,229,255,.15);margin:0 2px}',
       '#mist-cube-wrap{display:none;background:rgba(255,255,255,.05);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);',
-        'border:1px solid rgba(0,229,255,.18);border-radius:0 0 7px 7px;padding:7px;flex-direction:column;align-items:center;gap:6px}',
+        'border:1px solid rgba(0,229,255,.18);border-bottom:none;padding:7px;flex-direction:column;align-items:center;gap:6px}',
       '#mist-cube-wrap.mist-cube-shown{display:flex}',
-      '#mist-cube-canvas{display:block;touch-action:none;cursor:grab;border-radius:2px;width:100%;aspect-ratio:1;max-width:220px}',
+      '#mist-cube-canvas{display:block;touch-action:none;cursor:grab;border-radius:2px;width:100%;aspect-ratio:1;max-width:340px}',
       '#mist-cube-canvas:active{cursor:grabbing}',
       '#mist-cube-actions{display:flex;gap:6px}',
       '.mcb{background:rgba(255,255,255,.08);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(0,229,255,.55);color:#00e5ff;text-shadow:0 0 5px rgba(0,229,255,.4);',
         'padding:5px 14px;border-radius:16px;cursor:pointer;font-family:var(--font-d,monospace);font-size:.26rem;font-weight:700;letter-spacing:1.5px;transition:all .15s}',
       '.mcb:hover{background:rgba(0,229,255,.14);box-shadow:0 0 8px rgba(0,229,255,.35)}',
       '.mcb.mcb-ghost{background:rgba(255,255,255,.06);color:rgba(255,255,255,.7);border-color:rgba(255,255,255,.28);text-shadow:none}',
-      '#mist-cube-presence{font-family:var(--font-d,monospace);font-size:.24rem;letter-spacing:2px;color:rgba(0,255,136,.55)}',
+      '#mist-actions{display:flex;gap:8px;justify-content:center;padding:8px 7px 2px;background:rgba(255,255,255,.05);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-left:1px solid rgba(0,229,255,.18);border-right:1px solid rgba(0,229,255,.18)}',
+      '#mist-presence{font-family:var(--font-d,monospace);font-size:.3rem;font-weight:700;letter-spacing:2px;color:rgba(0,255,136,.75);padding:6px 12px 2px;background:rgba(255,255,255,.05);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-left:1px solid rgba(0,229,255,.18);border-right:1px solid rgba(0,229,255,.18)}',
+      '#mist-foot-status{font-family:var(--font-d,monospace);font-size:.28rem;letter-spacing:2px;color:rgba(0,229,255,.5);padding:2px 12px 10px;background:rgba(255,255,255,.05);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(0,229,255,.18);border-top:none;border-radius:0 0 7px 7px}',
+      '#mist-diff-lbl{margin-left:auto;font-family:var(--font-d,monospace);font-size:.28rem;letter-spacing:2px;color:rgba(255,255,255,.45)}',
       '@media (orientation:landscape) and (max-height:500px){#mist-trigger{top:56px}#mist-overlay{top:48px}}',
     ].join('');
     document.head.appendChild(s);
@@ -869,30 +873,26 @@
     tr.onclick=function(e){e.stopPropagation();mistToggle();};document.body.appendChild(tr);
     var ov=document.createElement('div');ov.id='mist-overlay';
     ov.innerHTML=['<div id="mist-menu">',
-      '<div id="mist-head-row"><span class="mist-lbl">◈ MIST</span><span class="mist-sub">LEAD EDGE MAZE</span><button id="mist-x" onclick="mistToggle()">✕</button></div>',
-      '<div id="mist-tabs"><div class="mst-tab mst-active" id="mst-tab0" onclick="mistSetSlot(0)"><span class="ti">★</span>STAR</div>',
-      '<div class="mst-tab mst-locked" id="mst-tab1" onclick="mistSetSlot(1)"><span class="ti">♥</span>HEART</div>',
-      '<div class="mst-tab mst-locked" id="mst-tab2" onclick="mistSetSlot(2)"><span class="ti">◈</span>MIST</div></div>',
+      '<div id="mist-head-row"><span class="mist-lbl">◈ MIST · LEAD EDGE MAZE</span><button id="mist-x" onclick="mistToggle()">✕</button></div>',
+      '<div id="mist-tabs"><div class="mst-tab mst-active" id="mst-tab0" onclick="mistSetTab(1)"><span class="ti">★</span> STAR</div>',
+      '<div class="mst-tab" id="mst-tab1" onclick="mistSetTab(2)"><span class="ti">♥</span> HEART</div>',
+      '<div class="mst-tab" id="mst-tab2" onclick="mistSetTab(3)"><span class="ti">◈</span> MIST</div></div>',
       '<div id="mist-mode-row">',
       '<button class="mst-mode-btn mst-mode-active" id="mst-view-2d" onclick="mistSetViewMode(\'2d\')">2D</button>',
       '<button class="mst-mode-btn" id="mst-view-cube" onclick="mistSetViewMode(\'cube\')">CUBE</button>',
-      '<span class="mst-mode-sep"></span>',
+      '<span id="mst-solve-modes" style="display:none;gap:3px">',
       '<button class="mst-mode-btn mst-mode-active" id="mst-solve-instant" onclick="mistSetSolveMode(\'instant\')">INSTANT</button>',
-      '<button class="mst-mode-btn" id="mst-solve-animate" onclick="mistSetSolveMode(\'animate\')">ANIMATE</button>',
+      '<button class="mst-mode-btn" id="mst-solve-animate" onclick="mistSetSolveMode(\'animate\')">ANIMATE</button></span>',
+      '<span id="mist-diff-lbl">DIFF I</span>',
+      '</div></div>',
+      '<div id="mist-canvas-wrap"><canvas id="mist-maze-canvas"></canvas></div>',
+      '<div id="mist-cube-wrap"><canvas id="mist-cube-canvas"></canvas></div>',
+      '<div id="mist-actions">',
+      '<button class="mcb" id="mist-sigma-solve" onclick="mistSigmaSolve()">⬡ SIGMA SOLVE</button>',
+      '<button class="mcb mcb-ghost" onclick="mistNewMazeAny()">NEW MAZE</button>',
       '</div>',
-      '<div id="mist-diff"><span class="diff-lbl">DIFF:</span>',
-      '<button class="db db-active" id="mst-d1" onclick="mistSetDiff(1)">I</button>',
-      '<button class="db" id="mst-d2" onclick="mistSetDiff(2)">II</button>',
-      '<button class="db" id="mst-d3" onclick="mistSetDiff(3)">III</button>',
-      '<button id="mist-new" onclick="mistNewMaze()">NEW</button></div></div>',
-      '<div id="mist-canvas-wrap"><canvas id="mist-maze-canvas"></canvas>',
-      '<div id="mist-status">DRAG ● FROM ENTRY TO EXIT</div></div>',
-      '<div id="mist-cube-wrap"><canvas id="mist-cube-canvas"></canvas>',
-      '<div id="mist-cube-actions">',
-      '<button class="mcb" id="mist-sigma-solve" onclick="mistCubeSigmaSolve()">⬡ SIGMA SOLVE</button>',
-      '<button class="mcb mcb-ghost" onclick="mistCubeNewMaze()">↻ NEW MAZE</button>',
-      '</div>',
-      '<div id="mist-cube-presence">● PRESENCE · 1 LIVE</div></div>'].join('');
+      '<div id="mist-presence">PRESENCE · 1 LIVE</div>',
+      '<div id="mist-foot-status"><span id="mist-status">DRAG ● FROM ENTRY TO EXIT</span></div>'].join('');
     ov.addEventListener('click',function(e){e.stopPropagation();});document.body.appendChild(ov);
     if(typeof window._autumnBindOverlayDrag==='function') window._autumnBindOverlayDrag('mist-overlay','_aut_ovpos_mist-overlay');
     if(typeof window._autumnSideTabLayout==='function') window._autumnSideTabLayout();
@@ -907,20 +907,23 @@
     MIST.open=!MIST.open;var ov=document.getElementById('mist-overlay');
     if(ov)ov.classList.toggle('mist-open',MIST.open);
     if(MIST.open && ov && typeof ov._autApplySavedPos==='function') ov._autApplySavedPos();
-    if(MIST.open){setTimeout(function(){_bindCanvas();if(!MIST.mazes[MIST.activeMaze])mistNewMaze();else _renderMaze(MIST.mazes[MIST.activeMaze],MIST.dragPath);document.addEventListener('click',_out,true);if(MIST.viewMode==='cube')_cubeResumeLoopIfNeeded();},60);}
+    if(MIST.open){_mistPresence();setTimeout(function(){_bindCanvas();if(!MIST.mazes[MIST.activeMaze])mistNewMaze();else _renderMaze(MIST.mazes[MIST.activeMaze],MIST.dragPath);document.addEventListener('click',_out,true);if(MIST.viewMode==='cube')_cubeResumeLoopIfNeeded();},60);}
     else document.removeEventListener('click',_out,true);
   };
   function _out(e){var ov=document.getElementById('mist-overlay'),tr=document.getElementById('mist-trigger');
     if(ov&&ov.contains(e.target))return;if(tr&&tr.contains(e.target))return;
     if(MIST.open){MIST.open=false;if(ov)ov.classList.remove('mist-open');document.removeEventListener('click',_out,true);}
   }
-  window.mistSetDiff=function(d){
-    MIST.difficulty=d;[1,2,3].forEach(function(n){var b=document.getElementById('mst-d'+n);if(b)b.classList.toggle('db-active',n===d);});
-    MIST.mazes=[null,null,null];mistNewMaze();
+  window.mistSetDiff=function(d){ mistSetTab(d); };
+  window.mistSetTab=function(d){
+    MIST.difficulty=d;
+    var lbl=document.getElementById('mist-diff-lbl');
+    if(lbl)lbl.textContent='DIFF '+['','I','II','III'][d];
+    MIST.mazes=[null,null,null];
+    mistSetSlot(d-1);
     if(MIST.viewMode==='cube' && _cube.inited)_cubeBuildMaze();
   };
   window.mistSetSlot=function(slot){
-    if(slot>0&&MIST.solvedCount<slot)return;
     MIST.activeMaze=slot;
     [0,1,2].forEach(function(i){var t=document.getElementById('mst-tab'+i);if(t)t.classList.toggle('mst-active',i===slot);});
     if(!MIST.mazes[slot])mistNewMaze();else _renderMaze(MIST.mazes[slot],[]);
@@ -947,7 +950,7 @@
   function _cubeInit(){
     if(_cube.inited || !_cubeEnsureThree())return;
     var cv=document.getElementById('mist-cube-canvas');if(!cv)return;
-    var size=Math.min(cv.clientWidth||220,220)||220;
+    var size=Math.min(cv.clientWidth||340,340)||340;
     var renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
     renderer.setSize(size,size,false);
@@ -1059,6 +1062,8 @@
     if(bc)bc.classList.toggle('mst-mode-active',mode==='cube');
     if(w2d)w2d.style.display=(mode==='2d')?'flex':'none';
     if(wc)wc.classList.toggle('mist-cube-shown',mode==='cube');
+    var sm=document.getElementById('mst-solve-modes');
+    if(sm)sm.style.display=(mode==='cube')?'inline-flex':'none';
     if(mode==='cube'){
       _cubeInit();
       if(!_cube.grid)_cubeBuildMaze();
@@ -1078,6 +1083,29 @@
     _cube.pathMeshes.forEach(function(m){ m.material.opacity=0; });
   };
 
+  window.mistSigmaSolve=function(){
+    if(MIST.viewMode==='cube'){ mistCubeSigmaSolve(); _phaseSend(MIST.activeMaze); return; }
+    var maze=MIST.mazes[MIST.activeMaze];
+    if(!maze)return;
+    var sol=solveMaze(maze);
+    if(sol&&sol.length){
+      MIST.dragPath=sol; maze.solved=true;
+      MIST.sphereTarget=null; MIST.sphereActual=null; _stopAnim();
+      _renderMaze(maze,sol);
+      _ss('✓ PATH');
+      setTimeout(function(){_phaseSend(MIST.activeMaze);},260);
+    }
+  };
+  window.mistNewMazeAny=function(){
+    if(MIST.viewMode==='cube'){ mistCubeNewMaze(); }
+    else mistNewMaze();
+    _ss('DRAG ● FROM ENTRY TO EXIT');
+  };
+  function _mistPresence(){
+    var el=document.getElementById('mist-presence');
+    if(el)el.textContent='PRESENCE · '+(1+_connectedUids().length)+' LIVE';
+  }
+  window._mistPresence=_mistPresence;
   window.mistCubeSigmaSolve=function(){
     if(!_cube.pathMeshes.length || _cube.solving)return;
     _cube.solving=true;_cube.solveStep=0;
@@ -1113,7 +1141,7 @@
   function _renderMaze(maze,dp){
     var cv=document.getElementById('mist-maze-canvas'),wrap=document.getElementById('mist-canvas-wrap');
     if(!cv||!wrap)return;
-    var av=Math.min(wrap.clientWidth-14,220);var cs=Math.max(8,Math.floor(av/Math.max(maze.w,maze.h)));
+    var av=Math.min(wrap.clientWidth-14,340);var cs=Math.max(8,Math.floor(av/Math.max(maze.w,maze.h)));
     cv.width=cs*maze.w;cv.height=cs*maze.h;cv.style.width=cv.width+'px';cv.style.height=cv.height+'px';
     var ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
     for(var y=0;y<maze.h;y++){for(var x=0;x<maze.w;x++){
