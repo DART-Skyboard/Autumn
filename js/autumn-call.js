@@ -96,6 +96,8 @@
       status: 'idle', // idle|listening|thinking|speaking|muted|no-mic
       startedAt: 0,
       micAvailable: true,
+      micState: 'unknown', // ok|denied|busy|no-device|unsupported|network
+      micError: null,      // {kind,label,hint} from AutumnVad
       priorAutoRead: null
     };
   }
@@ -127,7 +129,7 @@
 
   var state = createCallState();
   var bar = null, statusEl = null, timerEl = null, queueEl = null;
-  var muteBtn = null, expandBtn = null;
+  var muteBtn = null, expandBtn = null, retryBtn = null, hintEl = null;
   var pollTimer = null, dispatching = false, lastTypedAt = 0;
   var origOpenLive = null, origCloseLive = null, origHandleLive = null;
   var origHandleSend = null;
@@ -252,17 +254,58 @@
       global.webkitSpeechRecognition);
   }
 
+  function setMicState(kind, info) {
+    state.micState = kind || 'unknown';
+    state.micError = info || null;
+    state.micAvailable = !(kind && kind !== 'ok' &&
+      kind !== 'unknown' && kind !== 'transient');
+    refreshBar();
+    return state;
+  }
+
+  /* Retry mic without touching the call: typing, queue, and
+   * spoken replies keep going; only capture is re-attempted
+   * (recognition-first, sharing-friendly, via AutumnVad). */
+  function retryMic() {
+    if (!state.active) return state;
+    state.muted = false;
+    setMicState('unknown', null);
+    var v = voice();
+    if (v) v.active = true;
+    try {
+      if (global.AutumnVad && global.AutumnVad.retryMic) {
+        global.AutumnVad.retryMic();
+        refreshBar();
+        return state;
+      }
+    } catch (e) { /* fall through to plain start */ }
+    startListening();
+    refreshBar();
+    return state;
+  }
+
   function startListening() {
     var v = voice();
     if (!v || !sttAvailable()) {
-      state.micAvailable = false;
+      setMicState('unsupported', {
+        kind: 'unsupported',
+        label: 'Speech recognition unsupported',
+        hint: 'Use Chrome/Edge/Safari for voice, or type to talk.'
+      });
       return false;
     }
     state.micAvailable = true;
     if (typeof global.initSTT === 'function' && !v.recognition) {
       try { global.initSTT(); } catch (e) { /* ignore */ }
     }
-    if (!v.recognition) { state.micAvailable = false; return false; }
+    if (!v.recognition) {
+      setMicState('unsupported', {
+        kind: 'unsupported',
+        label: 'Speech recognition unsupported',
+        hint: 'Use Chrome/Edge/Safari for voice, or type to talk.'
+      });
+      return false;
+    }
     v.active = true;
     var mb = $('mic-btn');
     if (mb) mb.classList.add('recording');
@@ -372,7 +415,7 @@
     if (!state.active) return state;
     state.muted = !!muted;
     if (state.muted) stopListening();
-    else startListening();
+    else retryMic(); // unmute = fresh sharing-friendly attempt
     refreshBar();
     return state;
   }
@@ -481,6 +524,19 @@
       setExpanded(!state.expanded);
     });
 
+    retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'aut-call-btn aut-call-retry';
+    retryBtn.textContent = '↻ Retry mic';
+    retryBtn.title = 'Try the microphone again — call stays up';
+    retryBtn.setAttribute('aria-label', 'Retry microphone');
+    retryBtn.hidden = true;
+    retryBtn.addEventListener('click', retryMic);
+
+    hintEl = document.createElement('div');
+    hintEl.className = 'aut-call-hint';
+    hintEl.hidden = true;
+
     var hangBtn = document.createElement('button');
     hangBtn.type = 'button';
     hangBtn.className = 'aut-call-btn aut-call-hangup';
@@ -494,8 +550,10 @@
     bar.appendChild(timerEl);
     bar.appendChild(queueEl);
     bar.appendChild(muteBtn);
+    bar.appendChild(retryBtn);
     bar.appendChild(expandBtn);
     bar.appendChild(hangBtn);
+    bar.appendChild(hintEl);
     document.body.appendChild(bar);
     return bar;
   }
@@ -532,15 +590,39 @@
   };
 
   function refreshBar() {
+    /* Sync mic truth from AutumnVad (covers load-order and
+     * auto-retry recovery); never let a stale no-mic stick. */
+    try {
+      var vs = global.AutumnVad && global.AutumnVad.session;
+      if (vs && state.active && !state.muted &&
+          vs.micState && vs.micState !== state.micState) {
+        state.micState = vs.micState;
+        state.micError = vs.micError || null;
+        state.micAvailable = !(vs.micState !== 'ok' &&
+          vs.micState !== 'unknown' && vs.micState !== 'transient');
+      }
+    } catch (e) { /* poll is best-effort */ }
     state.status = deriveStatus(state, {
       speaking: isSpeaking(), thinking: isThinking()
     });
     if (bar) {
       bar.hidden = !state.active;
       bar.dataset.status = state.status;
+      bar.dataset.mic = state.micState || 'unknown';
     }
     if (statusEl) {
-      statusEl.textContent = STATUS_LABEL[state.status] || state.status;
+      statusEl.textContent = state.status === 'no-mic' &&
+          state.micError && state.micError.label
+        ? state.micError.label + ' — type to talk'
+        : (STATUS_LABEL[state.status] || state.status);
+    }
+    var showRetry = state.active && state.status === 'no-mic' &&
+      state.micState !== 'unsupported';
+    if (retryBtn) retryBtn.hidden = !showRetry;
+    if (hintEl) {
+      hintEl.hidden = !(state.active && state.status === 'no-mic' &&
+        state.micError && state.micError.hint);
+      if (!hintEl.hidden) hintEl.textContent = state.micError.hint;
     }
     if (timerEl && state.active) {
       var secs = Math.floor((Date.now() - state.startedAt) / 1000);
@@ -648,6 +730,8 @@
 
   api.startCall = startCall;
   api.hangUp = hangUp;
+  api.retryMic = retryMic;
+  api.setMicState = setMicState;
   api.setMuted = setMuted;
   api.setExpanded = setExpanded;
   api.enqueue = function (source, text, meta) {

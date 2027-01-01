@@ -106,6 +106,36 @@ const core = require(path.join(ROOT, 'js', 'autumn-vad.js'));
   ok('echo: own TTS suppressed, barge intent passes, fold held');
 })();
 
+/* ---- mic error classification + sharing ladder ---- */
+(function micClassification() {
+  const c = core.classifyMicError;
+  assert.strictEqual(c('not-allowed').kind, 'denied');
+  assert.strictEqual(c({ name: 'NotAllowedError' }).kind, 'denied');
+  assert.strictEqual(c('audio-capture').kind, 'busy');
+  assert.strictEqual(c({ name: 'NotReadableError' }).kind, 'busy');
+  assert.strictEqual(c({ name: 'NotFoundError' }).kind, 'no-device');
+  assert.strictEqual(c('network').kind, 'network');
+  assert.strictEqual(c('unsupported').retryable, false);
+  assert.ok(/another app or call/i.test(c('audio-capture').hint),
+    'busy hint is honest about concurrent capture');
+  assert.ok(/Retry mic/.test(c('not-allowed').hint));
+  const src = fs.readFileSync(
+    path.join(ROOT, 'js', 'autumn-vad.js'), 'utf8');
+  assert.ok(src.includes('echoCancellation: false'),
+    'analyser ladder: processing off first (sharing-friendly)');
+  assert.ok(src.includes('{ audio: true }'),
+    'analyser ladder: plain audio fallback');
+  const startBody = src.slice(src.indexOf('function startListening()'),
+    src.indexOf('function retryMic()'));
+  assert.ok(startBody.includes('return startSession();') &&
+    !startBody.includes('startAnalyser'),
+    'recognition-first, no getUserMedia grab up front');
+  ['devicechange', 'visibilitychange', "'focus'",
+   'permissions.query', 'retryMic'].forEach(s =>
+    assert.ok(src.includes(s), 'auto-retry wiring: ' + s));
+  ok('mic: denied/busy/no-device classified, sharing ladder wired');
+})();
+
 /* ---- browser layer end-to-end (fake DOM) ---- */
 function makeEl(id) {
   const el = {
@@ -214,11 +244,29 @@ function makeEl(id) {
   global.Voice.speaking = false;
   ok('loop: barge-in intent dispatched while speaking');
 
-  // Mic blocked: error surfaced, listening intent cleared.
+  // Mic denied: honest reason, call/intent stay alive for retry.
   rec.onerror({ error: 'not-allowed' });
-  assert.ok(/Microphone blocked/.test(vad.session.lastError));
-  assert.strictEqual(global.Voice.active, false);
-  ok('loop: mic-blocked error surfaced, not silent');
+  assert.ok(/Mic permission denied/.test(vad.session.lastError));
+  assert.strictEqual(vad.session.micState, 'denied');
+  assert.strictEqual(global.Voice.active, true,
+    'denied does not kill call intent');
+  // Retry mic recovers once permission/capture is available.
+  rec.onend(); // browser ends session after error
+  const startsBefore = starts;
+  vad.retryMic();
+  assert.ok(starts > startsBefore, 'retry re-attempts capture');
+  assert.strictEqual(vad.session.micState, 'ok');
+  ok('loop: mic-denied surfaced, Retry mic recovers, call alive');
+
+  // Mic busy (concurrent call): classified busy, auto-retry armed.
+  rec.onerror({ error: 'audio-capture' });
+  assert.strictEqual(vad.session.micState, 'busy');
+  assert.ok(/another app or call/i.test(vad.session.lastError));
+  rec.onend();
+  vad.maybeAutoRetry(); // throttled/manual path must not throw
+  vad.retryMic();
+  assert.strictEqual(vad.session.micState, 'ok');
+  ok('loop: mic-busy classified honestly, retry recovers');
 
   // Sensitivity persists.
   vad.setSensitivity('high');

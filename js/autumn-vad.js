@@ -230,7 +230,77 @@
       ((d && d.reason) || 'fold') };
   }
 
+  /* Mic failure classification — SpeechRecognition error strings
+   * and getUserMedia DOMException names mapped to one honest
+   * reason the UI can show. 'busy' is the concurrent-capture case
+   * (another app/call, e.g. a Muse voice call, holds the mic and
+   * the OS/browser refuses a second capture); 'denied' needs a
+   * permission change; 'no-device' means nothing to capture from.
+   * Sharing note: the web platform has no mic-sharing flag — the
+   * sharing-friendly strategy is recognition-first (no
+   * getUserMedia grab), then a minimal, processing-free analyser
+   * tap, then gentle retry. If the OS still refuses, say so. */
+  function classifyMicError(err) {
+    var name = '';
+    if (err) name = String(err.error || err.name || err || '');
+    var table = {
+      'not-allowed': ['denied', 'Mic permission denied',
+        'Allow microphone access for leatr.xyz (browser site ' +
+        'settings / Android app permissions), then tap Retry mic.'],
+      'service-not-allowed': ['denied', 'Mic permission denied',
+        'Speech service is blocked for this site. Allow mic ' +
+        'access for leatr.xyz, then tap Retry mic.'],
+      'NotAllowedError': ['denied', 'Mic permission denied',
+        'Allow microphone access for leatr.xyz (browser site ' +
+        'settings / Android app permissions), then tap Retry mic.'],
+      'SecurityError': ['denied', 'Mic permission denied',
+        'Allow microphone access for leatr.xyz, then tap Retry mic.'],
+      'audio-capture': ['busy', 'Mic busy or unavailable',
+        'Another app or call may be using the mic and Android ' +
+        'may not share it. Typing still works; Autumn retries ' +
+        'automatically when the mic frees up.'],
+      'NotReadableError': ['busy', 'Mic busy — in use elsewhere',
+        'Another app or call is using the mic and Android may ' +
+        'not share it. Typing still works; Autumn retries ' +
+        'automatically when the mic frees up.'],
+      'AbortError': ['busy', 'Mic busy — in use elsewhere',
+        'Capture was interrupted, likely by another app/call. ' +
+        'Typing still works; retrying automatically.'],
+      'NotFoundError': ['no-device', 'No microphone found',
+        'No mic device is available. Connect/enable one, or ' +
+        'type to talk.'],
+      'OverconstrainedError': ['no-device', 'No microphone found',
+        'No mic matches the request. Type to talk, or tap ' +
+        'Retry mic after connecting a mic.'],
+      'network': ['network', 'Speech service unreachable',
+        'Recognition needs network here. Typing still works; ' +
+        'retrying automatically.'],
+      'language-not-supported': ['unsupported',
+        'Speech recognition unsupported',
+        'This browser cannot do speech recognition here. ' +
+        'Type to talk.'],
+      'unsupported': ['unsupported', 'Speech recognition unsupported',
+        'Use Chrome/Edge/Safari for voice, or type to talk.']
+    };
+    var row = table[name];
+    if (!row) {
+      if (name === 'no-speech' || name === 'aborted') {
+        return { kind: 'transient', label: '', hint: '',
+                 retryable: true, autoRetry: true, raw: name };
+      }
+      return { kind: 'unknown', label: 'Mic unavailable',
+        hint: 'Typing still works. Tap Retry mic to try again.',
+        retryable: true, autoRetry: true, raw: name };
+    }
+    return { kind: row[0], label: row[1], hint: row[2],
+      retryable: row[0] !== 'unsupported',
+      autoRetry: row[0] === 'busy' || row[0] === 'network' ||
+        row[0] === 'no-device',
+      raw: name };
+  }
+
   var api = {
+    classifyMicError: classifyMicError,
     SENSITIVITY: SENSITIVITY,
     sensitivityConfig: sensitivityConfig,
     createVad: createVad,
@@ -279,8 +349,27 @@
     wantListening: false,
     restartTimer: null, backoffMs: 400,
     stream: null, audioCtx: null, analyser: null, frameTimer: null,
-    vadLive: false, lastError: '', suppressed: 0, sent: 0
+    vadLive: false, lastError: '', suppressed: 0, sent: 0,
+    micState: 'unknown', micError: null, analyserError: null,
+    retryTimer: null, lastRetryAt: 0, analyserTimer: null
   };
+
+  function setMicState(info) {
+    session.micError = info && info.kind !== 'transient'
+      ? info : session.micError;
+    session.micState = info ? info.kind : 'ok';
+    if (!info) session.micError = null;
+    try {
+      if (global.AutumnCall && global.AutumnCall.setMicState) {
+        global.AutumnCall.setMicState(session.micState,
+          session.micError);
+      }
+    } catch (e) { /* call bar syncs by poll too */ }
+    if (api.onMicState) {
+      try { api.onMicState(session.micState, session.micError); }
+      catch (e) { /* listener only */ }
+    }
+  }
   api.session = session;
   api.vad = vad;
 
@@ -414,8 +503,14 @@
 
   function scheduleRestart() {
     if (!session.wantListening || session.restartTimer) return;
+    if (session.micState === 'denied' ||
+        session.micState === 'unsupported') return;
     var delay = session.backoffMs;
-    session.backoffMs = Math.min(session.backoffMs * 2, 4000);
+    /* Busy mic (concurrent call): back off to a gentle 15s
+     * probe so sharing, when the OS allows it again, resumes
+     * on its own without contending with the other call. */
+    var cap = session.micState === 'busy' ? 15000 : 4000;
+    session.backoffMs = Math.min(session.backoffMs * 2, cap);
     session.restartTimer = setTimeout(function () {
       session.restartTimer = null;
       startSession();
@@ -438,8 +533,14 @@
     rec.onresult = onResult;
     rec.onstart = function () {
       session.running = true;
+      session.backoffMs = 400;
+      setMicState(null); // recognition live: mic is ours/shared
       var vi = $('voice-indicator');
       if (vi) vi.classList.add('show');
+      /* Sharing ladder step 2, only after recognition is live:
+       * a minimal analyser tap. If it is refused (busy), SR
+       * keeps working transcript-only — never kill voice for VAD. */
+      scheduleAnalyser(600);
     };
     rec.onend = function () {
       session.running = false;
@@ -454,24 +555,29 @@
         if (vi) vi.classList.remove('show');
         return;
       }
+      if (session.micState === 'denied' ||
+          session.micState === 'unsupported') {
+        return; // wait for Retry mic / permission change / focus
+      }
       scheduleRestart(); // browser auto-ended; resume quietly
     };
     rec.onerror = function (e) {
       var err = (e && e.error) || 'unknown';
-      if (err === 'not-allowed' || err === 'service-not-allowed') {
-        session.wantListening = false;
-        var vv = voice();
-        if (vv) vv.active = false;
-        showError('Microphone blocked — allow mic access for ' +
-          'this site, then tap the call button again.');
+      if (err === 'no-speech' || err === 'aborted') return; // normal
+      var info = classifyMicError(err);
+      setMicState(info);
+      showError(info.label + ' — ' + info.hint);
+      if (info.kind === 'denied' || info.kind === 'unsupported') {
+        /* Keep wantListening + call alive so a permission fix,
+         * focus return, or Retry mic revives voice; just stop
+         * the restart loop (onend checks micState). Typing and
+         * spoken replies continue meanwhile. */
         return;
       }
-      if (err === 'no-speech' || err === 'aborted') return; // normal
-      if (err === 'network') {
-        showError('Speech service unreachable — still listening, ' +
-          'retrying…');
-      }
-      // onend follows and schedules the backoff restart.
+      /* busy/network/no-device: gentle periodic retry (onend
+       * also schedules; scheduleRestart is timer-guarded and
+       * backs off to 15s so we never hammer a busy mic). */
+      scheduleRestart();
     };
     return rec;
   }
@@ -480,8 +586,9 @@
     if (!session.wantListening || session.running) return true;
     var rec = ensureRecognition();
     if (!rec) {
-      showError('Speech recognition is not available in this ' +
-        'browser (Chrome/Edge/Safari) — type to talk.');
+      var info = classifyMicError('unsupported');
+      setMicState(info);
+      showError(info.label + ' — ' + info.hint);
       return false;
     }
     try {
@@ -502,17 +609,35 @@
     }
   }
 
-  /* Energy VAD stream: separate analyser tap with browser echo
-   * cancellation/noise suppression. Failure = transcript-only
-   * endpointing, never a dead mic. */
-  function startAnalyser() {
+  /* Energy VAD stream — sharing-friendly ladder, tried only
+   * after SpeechRecognition is live (recognition-first: SR alone
+   * is the most shareable capture; a second getUserMedia grab
+   * is what can collide with another call). Ladder: (1) raw
+   * audio, all processing OFF (echoCancellation/noiseSuppression/
+   * autoGainControl can force exclusive/voice-call audio mode
+   * on Android), (2) plain {audio:true}. Any refusal (busy /
+   * denied / no-device) = transcript-only endpointing, never a
+   * dead mic, and the reason is recorded for the UI. */
+  var ANALYSER_LADDER = [
+    { audio: { echoCancellation: false, noiseSuppression: false,
+               autoGainControl: false } },
+    { audio: true }
+  ];
+  function scheduleAnalyser(delayMs) {
+    if (session.stream || session.analyserTimer) return;
+    session.analyserTimer = setTimeout(function () {
+      session.analyserTimer = null;
+      if (session.wantListening) startAnalyser();
+    }, delayMs || 0);
+  }
+  function startAnalyser(step) {
     if (session.stream || typeof navigator === 'undefined' ||
         !navigator.mediaDevices ||
         !navigator.mediaDevices.getUserMedia) return;
-    navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true,
-               autoGainControl: true }
-    }).then(function (stream) {
+    step = step || 0;
+    if (step >= ANALYSER_LADDER.length) return;
+    navigator.mediaDevices.getUserMedia(ANALYSER_LADDER[step])
+    .then(function (stream) {
       if (!session.wantListening) {
         stream.getTracks().forEach(function (t) { t.stop(); });
         return;
@@ -536,8 +661,15 @@
         vad.push(Math.sqrt(sum / buf.length), Date.now());
         endpointTick();
       }, 50);
-    }).catch(function () {
+    }).catch(function (err) {
       session.vadLive = false; // transcript-only fallback
+      session.analyserError = classifyMicError(err);
+      if (step + 1 < ANALYSER_LADDER.length) {
+        startAnalyser(step + 1); // next, simpler rung
+      }
+      /* SR still running = voice still works; do not downgrade
+       * micState for an analyser-only refusal. If SR is also
+       * down, its error already set the honest reason. */
     });
   }
   function stopAnalyser() {
@@ -571,13 +703,74 @@
     session.backoffMs = 400;
     var mb = $('mic-btn');
     if (mb) mb.classList.add('recording');
-    startAnalyser();
+    /* Recognition FIRST, no getUserMedia grab: the most
+     * shareable path when another call holds the mic. The
+     * analyser ladder starts from rec.onstart. */
     return startSession();
+  }
+  /* Manual Retry mic: fresh attempt now, call/typing untouched. */
+  function retryMic() {
+    session.wantListening = true;
+    session.backoffMs = 400;
+    session.lastRetryAt = Date.now();
+    if (session.restartTimer) clearTimeout(session.restartTimer);
+    session.restartTimer = null;
+    if (session.micState !== 'ok') setMicState(null);
+    session.micState = 'unknown';
+    var ok = startSession();
+    if (session.running) scheduleAnalyser(600);
+    return ok;
+  }
+  /* Auto-retry when the mic may have freed: another call ended
+   * (focus/visibility return), device plugged in, or permission
+   * granted. Throttled; only while the user wants listening and
+   * recognition is down. Never ends the call. */
+  function maybeAutoRetry() {
+    if (!session.wantListening || session.running) return;
+    if (session.micState === 'unsupported') return;
+    var now = Date.now();
+    if (now - session.lastRetryAt < 3000) return;
+    session.lastRetryAt = now;
+    if (session.restartTimer) clearTimeout(session.restartTimer);
+    session.restartTimer = null;
+    session.backoffMs = 400;
+    startSession();
+  }
+  function installAutoRetry() {
+    try {
+      if (typeof document !== 'undefined' &&
+          document.addEventListener) {
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden) maybeAutoRetry();
+        });
+      }
+    } catch (e) { /* best effort */ }
+    try {
+      if (global.addEventListener) {
+        global.addEventListener('focus', maybeAutoRetry);
+      }
+    } catch (e) { /* best effort */ }
+    try {
+      var md = typeof navigator !== 'undefined' &&
+        navigator.mediaDevices;
+      if (md && md.addEventListener) {
+        md.addEventListener('devicechange', maybeAutoRetry);
+      }
+      if (typeof navigator !== 'undefined' &&
+          navigator.permissions && navigator.permissions.query) {
+        navigator.permissions.query({ name: 'microphone' })
+          .then(function (st) {
+            if (st) st.onchange = maybeAutoRetry;
+          }).catch(function () { /* unsupported query */ });
+      }
+    } catch (e) { /* best effort */ }
   }
   function stopListening() {
     session.wantListening = false;
     if (session.restartTimer) clearTimeout(session.restartTimer);
     session.restartTimer = null;
+    if (session.analyserTimer) clearTimeout(session.analyserTimer);
+    session.analyserTimer = null;
     endpoint.reset();
     showTranscript('', 'interim');
     stopAnalyser();
@@ -589,6 +782,8 @@
   }
   api.startListening = startListening;
   api.stopListening = stopListening;
+  api.retryMic = retryMic;
+  api.maybeAutoRetry = maybeAutoRetry;
 
   /* Take over the legacy STT entry points (inline index.html):
    * same names, stable behavior. toggleMicMode keeps its UX. */
@@ -615,6 +810,7 @@
       }
     };
     ensureRecognition();
+    installAutoRetry();
     return true;
   }
   api.install = install;

@@ -169,6 +169,27 @@ const call = require(path.join(ROOT, 'js', 'autumn-call.js'));
   ok('call: no-STT browser -> text call with spoken replies');
 })();
 
+(function micReasonRetryKeepsCall() {
+  assert.strictEqual(call.state().micState, 'unsupported');
+  assert.ok(/Chrome/.test(call.state().micError.hint));
+  // Busy mic (concurrent call): honest state, call stays up.
+  call.setMicState('busy', { kind: 'busy',
+    label: 'Mic busy — in use elsewhere',
+    hint: 'Another app or call is using the mic.' });
+  assert.strictEqual(call.state().status, 'no-mic');
+  assert.strictEqual(call.state().active, true);
+  // Retry in a no-STT browser fails honestly, never hangs up.
+  call.retryMic();
+  assert.strictEqual(call.state().active, true);
+  assert.strictEqual(call.state().micState, 'unsupported');
+  const css = fs.readFileSync(
+    path.join(ROOT, 'css', 'autumn-call.css'), 'utf8');
+  assert.ok(css.includes('.aut-call-retry'));
+  assert.ok(css.includes('.aut-call-hint'));
+  assert.ok(css.includes('flex-wrap: wrap'));
+  ok('call: mic reason shown, Retry mic keeps call + typing');
+})();
+
 (function typedSendDoesNotEndCall() {
   els['chat-input'].value = 'typed while on call';
   global.handleSend(); // wrapped: enqueues + dispatches
