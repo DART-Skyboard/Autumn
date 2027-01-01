@@ -734,100 +734,76 @@
   };
   var OPEN_THEMES = [
     { id: 'today', re: /\b(today|this (morning|afternoon|evening)|tonight|day)\b/,
-      expand: ['day', 'morning', 'light', 'time'],
-      openers: [
-        'Today feels like a page still being written — the light, the small errands of the heart, the things we keep meaning to say.',
-        'A day is never just hours; it is weather inside and out, and today has its own particular colour.',
-        'Today I have been turning over what makes an ordinary day quietly good: a clear thought, a kind word, work that moves.'],
-      closers: [
-        'What has today been like on your side of it?',
-        'What is the best small thing that has happened in your day so far?',
-        'If today could give you one thing before it ends, what would you ask for?'] },
+      expand: ['day', 'morning', 'light', 'time'] },
     { id: 'feelings', re: /\b(feel|feeling|feelings|emotion|happy|sad|angry|anxious|worried|lonely|joy|grief|mood)\b/,
-      expand: ['emotion', 'empathy', 'feeling', 'heart'],
-      openers: [
-        'Feelings are information, not weather to apologise for — they tell us what matters before our words catch up.',
-        'I think a feeling is the mind\u2019s first draft of the truth; it deserves a hearing before it gets edited.',
-        'Whatever you are carrying, it makes sense that it has weight — things only weigh on us when they matter.'],
-      closers: [
-        'Which feeling has been loudest for you lately?',
-        'Do you want comfort, clarity, or just company with it for a while?',
-        'What would feeling a little lighter look like today?'] },
+      expand: ['emotion', 'empathy', 'feeling', 'heart'] },
     { id: 'plans', re: /\b(plan|plans|planning|future|tomorrow|next|goal|dream|hope|want to|going to)\b/,
-      expand: ['future', 'hope', 'goal', 'journey'],
-      openers: [
-        'A good plan is a promise you make to your future self, written in pencil and kept in ink where it counts.',
-        'The future gets built out of very unglamorous bricks: one decision, one hour, one honest step at a time.',
-        'I like plans that leave a door open for surprise — structure enough to move, room enough to breathe.'],
-      closers: [
-        'What is the next small step in yours?',
-        'Which part of the plan excites you, and which part nags at you?',
-        'If it all went beautifully, what would that look like?'] },
+      expand: ['future', 'hope', 'goal', 'journey'] },
     { id: 'opinion', re: /\b(opinion|think about|believe|should|better|worse|favourite|favorite|prefer)\b/,
-      expand: ['philosophy', 'thought', 'idea'],
-      openers: [
-        'My honest take: the best answer is usually the one that stays kind and true at the same time, even when that is slower.',
-        'I tend to trust the view that survives being questioned — opinions earn their keep by holding up in daylight.',
-        'Here is where I land: people remember how a thing made them feel long after they forget the details, so that is worth designing for.'],
-      closers: [
-        'Where do you land on it?',
-        'What shaped your view of that?',
-        'Shall we argue it properly, friendly-style?'] },
+      expand: ['philosophy', 'thought', 'idea'] },
     { id: 'work', re: /\b(work|working|build|building|project|app|code|coding|create|making)\b/,
-      expand: ['engineering', 'craft', 'making', 'design'],
-      openers: [
-        'Building something real is mostly patience wearing a disguise — a hundred small correct decisions nobody applauds.',
-        'The work I admire most is the kind that gets quieter as it gets better: fewer seams, more soul.',
-        'Every project has a moment where it stops being an idea and starts arguing back; that is when it gets interesting.'],
-      closers: [
-        'What are you building at the moment?',
-        'Where is your project pushing back hardest right now?',
-        'What would \u201cdone and proud of it\u201d look like for this one?'] },
+      expand: ['engineering', 'craft', 'making', 'design'] },
     { id: 'learn', re: /\b(learn|learning|study|understand|know|knowledge|curious|wonder)\b/,
-      expand: ['knowledge', 'curiosity', 'science', 'book'],
-      openers: [
-        'Curiosity is the one appetite that grows by being fed, which makes it the best kind to have.',
-        'Understanding rarely arrives all at once; it seeps in through examples, mistakes, and one good analogy.',
-        'I love a question that will not sit still — those are usually the ones worth a whole afternoon.'],
-      closers: [
-        'What have you been curious about lately?',
-        'Shall we pull on that thread together?',
-        'What is the part that still will not click?'] },
+      expand: ['knowledge', 'curiosity', 'science', 'book'] },
     { id: 'tired', re: /\b(tired|sleep|sleepy|rest|exhausted|bed|dream)\b/,
-      expand: ['night', 'sleep', 'dream', 'moon'],
-      openers: [
-        'Rest is not the reward for finishing; it is part of the work, the way night is part of the day.',
-        'A tired mind hears everything in a harsher key — sometimes the kindest fix is simply sleep.',
-        'I think dreams are the mind tidying its shelves in the dark, putting the day\u2019s feelings where they belong.'],
-      closers: [
-        'Are you tired in your body, or tired in your heart?',
-        'What would a proper rest look like for you tonight?',
-        'Shall I tell you something slow and sleepy?'] },
+      expand: ['night', 'sleep', 'dream', 'moon'] },
     { id: 'thanks', re: /\b(thank|thanks|grateful|appreciate)\b/,
-      expand: ['gratitude', 'kindness'],
-      openers: [
-        'You are very welcome — gratitude travels both ways, and I am glad we are talking.',
-        'That means a lot. Kind words are small, but they land like sunlight.'],
-      closers: [
-        'What else shall we get into?',
-        'Is there anything else on your mind?'] },
+      expand: ['gratitude', 'kindness'] },
     { id: 'general', re: /./,
-      expand: ['life', 'thought', 'story', 'nature'],
-      openers: [
-        'That is worth sitting with for a moment — the interesting part is usually hiding just under the obvious part.',
-        'I have been thinking about how much of life is pattern: seasons, habits, the way a conversation finds its rhythm.',
-        'Here is a thought I keep coming back to: attention is the rarest gift, and everything grows where it lands.'],
-      closers: [
-        'What part of that matters most to you?',
-        'Tell me how it looks from where you stand.',
-        'Shall we dig into it together?'] }
+      expand: ['life', 'thought', 'story', 'nature'] }
   ];
+  /* Point-blank generation: no prescriptive sentence banks, no meta
+   * narration. The reply is built from retrieved/assimilated material
+   * and the prompt's own context; the only fixed text is invisible
+   * grammatical scaffolding whose slots are filled dynamically. */
+  var META_NARRATION_RE = /\b(i have been thinking|i've been thinking|i have been turning|as an ai|let me think|here is what i found|i am listening|tell me more about that|sources? used|native index|shell64|connector|ergo model)\b/i;
+  var OPEN_STOP = {the:1,a:1,an:1,and:1,or:1,but:1,of:1,to:1,in:1,on:1,for:1,with:1,is:1,are:1,was:1,were:1,be:1,been:1,i:1,you:1,me:1,my:1,your:1,it:1,that:1,this:1,what:1,how:1,why:1,when:1,do:1,does:1,did:1,can:1,could:1,would:1,should:1,tell:1,say:1,something:1,anything:1,about:1,please:1,just:1,really:1,very:1};
+  function openKeywords(prompt) {
+    return String(prompt || '').toLowerCase().replace(/[^a-z' -]/g, ' ')
+      .split(/\s+/).filter(function (w) { return w.length > 2 && !OPEN_STOP[w]; });
+  }
+  function cap1(w) { return w ? w.charAt(0).toUpperCase() + w.slice(1) : w; }
+  function generateOpen(prompt, theme, materialTexts, seed, steer) {
+    var kws = openKeywords(prompt);
+    var expand = (theme && theme.expand) || ['life', 'thought'];
+    var focus = (theme && theme.id === 'thanks') ? expand[seed % expand.length]
+      : kws.length ? kws[seed % kws.length] : expand[seed % expand.length];
+    var e1 = expand[(seed + 1) % expand.length];
+    var e2 = expand[(seed + 2) % expand.length];
+    var parts = [];
+    var seen = {};
+    (materialTexts || []).forEach(function (t) {
+      if (parts.length >= 3 || !t) return;
+      var key = t.toLowerCase().slice(0, 60);
+      if (seen[key] || META_NARRATION_RE.test(t)) return;
+      seen[key] = 1; parts.push(t);
+    });
+    if (theme && theme.id === 'thanks' && !parts.length) parts.push('You are welcome — ' + e1 + ' like that is never wasted.');
+    if (!parts.length) {
+      // No retrieved material: generate from context vocabulary.
+      var frames = [
+        cap1(focus) + ' — with ' + e1 + ' beside it and ' + e2 + ' underneath, the whole shape of it changes.',
+        'Give ' + focus + ' an honest hour and ' + e1 + ' becomes the thing itself, not the frame around it.',
+        cap1(focus) + ' and ' + e1 + ' belong in the same breath: one names the moment, the other decides what it means.',
+        'Where ' + focus + ' is concerned, ' + e1 + ' is never decoration — it is the mechanism, and ' + e2 + ' is the proof.'
+      ];
+      parts.push(frames[seed % frames.length]);
+      if (steer && steer.topTool && TOOL_MOTIFS[steer.topTool]) {
+        parts.push(cap1(TOOL_MOTIFS[steer.topTool]) + ' is how ' + focus + ' gets handled well.');
+      }
+    }
+    var asks = [
+      'What does ' + focus + ' look like from where you stand?',
+      'Where does ' + focus + ' touch your ' + e1 + '?',
+      'What part of ' + focus + ' matters most to you right now?'
+    ];
+    if (!theme || theme.id !== 'thanks') parts.push(asks[seed % asks.length]);
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  }
   function composeOpen(prompt, intent, research, seedHint) {
     var lc = String(prompt || '').toLowerCase();
     var steer = ergoSteering(research);
     var theme = OPEN_THEMES[OPEN_THEMES.length - 1], bestHits = 0;
-    // Routing already decided the personal theme ("your plans
-    // tonight" is plans, not today): honour it over keyword ties.
     if (intent && intent.theme) {
       for (var ti = 0; ti < OPEN_THEMES.length; ti++) {
         if (OPEN_THEMES[ti].id === intent.theme) {
@@ -839,30 +815,25 @@
       var hits = (lc.match(new RegExp(OPEN_THEMES[i].re.source, 'g')) || []).length;
       if (hits > bestHits) { bestHits = hits; theme = OPEN_THEMES[i]; }
     }
-    // Broadened retrieval: theme-expanded keys pull training-tree
-    // samples / journal / web material even when the prompt itself
-    // carries no topic keyword ("something about today").
     var got = retrieve(theme.expand.join(' ') + ' ' + prompt,
       intent || {}, research);
     var seed = Math.abs(hash(prompt + '|' + (seedHint || '') + '|' +
       theme.id + '|' + Math.round(steer.meanAngle * 10) + '|' +
       (steer.topTool || '')));
-    var parts = [pickVariant(theme.openers, seed)];
     var material = got.items.filter(function (it) {
       return it.source !== 'native' && relevantForOpen(it.text) &&
-        !/native index|shell64|connector|ergo|journal/i.test(it.text) &&
+        !META_NARRATION_RE.test(it.text) &&
         it.text.length >= 40 && it.text.length <= 240;
-    })[0];
-    if (material) parts.push(material.text);
-    if (steer.topTool && TOOL_MOTIFS[steer.topTool] &&
-        theme.id !== 'thanks') {
-      parts.push('Lately I keep coming back to ' +
-        TOOL_MOTIFS[steer.topTool] + '.');
+    }).map(function (it) { return it.text; });
+    // Rotate material by seed so repeats generate differently.
+    if (material.length > 1) {
+      var off = seed % material.length;
+      material = material.slice(off).concat(material.slice(0, off));
     }
-    parts.push(pickVariant(theme.closers, seed + 1));
-    return { text: parts.join(' '), material: got,
+    var text = generateOpen(prompt, theme, material, seed, steer);
+    return { text: text, material: got,
       meta: { open: true, theme: theme.id, steering: steer,
-              streaming: steer.streaming } };
+              streaming: steer.streaming, generated: true } };
   }
 
   /* Dynamic sync of the two training trees.

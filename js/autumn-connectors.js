@@ -161,7 +161,7 @@
 
   function summarizeManifest(manifest) {
     if (!manifest || typeof manifest !== 'object') return null;
-    function pick() {
+  function pick() {
       for (var i = 0; i < arguments.length; i++) {
         if (manifest[arguments[i]] !== undefined) return manifest[arguments[i]];
       }
@@ -1897,6 +1897,7 @@
     }
     seed = Math.abs(seed);
     function pick(arr) { return arr[seed % arr.length]; }
+    function capWord(w) { return w ? w.charAt(0).toUpperCase() + w.slice(1) : w; }
     var colors = (first.colors || []).slice(0, 3);
     var colorPhrase = colors.length
       ? colors.join(', ').replace(/, ([^,]*)$/, ' and $1') : null;
@@ -1916,10 +1917,11 @@
       : first.kind === 'audio' ? 'audio clip'
       : first.kind === 'doc' ? 'document' : 'image';
     var parts = [];
-    parts.push(pick([
-      'Thank you for showing me this ' + kindWord + ' — I have taken a proper look.',
-      'I have studied the ' + kindWord + ' you sent, and there is plenty in it to talk about.',
-      'Got it, and I have spent a moment with this ' + kindWord + ' rather than glancing past it.']));
+    var leadConcept = (first.concepts && first.concepts.length)
+      ? first.concepts[0] : null;
+    parts.push(leadConcept
+      ? capWord(leadConcept) + ' — that is what this ' + kindWord + ' is about, first of all.'
+      : 'This ' + kindWord + ' has plenty in it.');
     var desc = [];
     if (orient) desc.push('it is ' + orient);
     if (colorPhrase) desc.push('its palette leans on ' + colorPhrase);

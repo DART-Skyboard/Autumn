@@ -106,5 +106,13 @@ check('C1-C10 listed pending', conflicts.length===10 &&
   conflicts[0].id==='C1' && conflicts[9].id==='C10' &&
   conflicts.every(c=>c.ruling==='pending' && c.operative));
 
+// Point-blank generation: no meta narration, no prescriptive banks.
+const fs2=require('fs');
+const assimSrc=fs2.readFileSync(__dirname+'/../js/autumn-assimilate.js','utf8');
+check('no opener/closer banks', !/openers:\s*\[/.test(assimSrc) && !/closers:\s*\[/.test(assimSrc));
+['Tell me something about today','What are your plans?','I feel sad today','Thank you'].forEach(q=>{
+  const t=A.composeOpen(q,{intent:'conversation'},[]).text;
+  check('no meta narration: '+q, !/i have been thinking|as an ai|let me think|i am listening/i.test(t) && t.length>20);
+});
 console.log(pass + '/' + (pass+fail) + ' pass');
 process.exit(fail ? 1 : 0);
