@@ -22,6 +22,10 @@
     '  vec3 c=vec3(sin(t+fi*1.7),cos(t*0.8+fi*2.3),sin(t*0.6+fi))*0.35*(0.6+uEnergy);',
     '  float r=0.34+0.1*sin(t+fi*3.0);',
     '  d=smin(d,length(p-c)-r,0.45); }',
+    // Voice core: mouth-like cavity opening with speech energy.
+    ' vec3 mouth=vec3(0.0,-0.18,0.42);',
+    ' float open=0.10+uEnergy*0.22;',
+    ' d=max(d,-(length((p-mouth)*vec3(1.0,1.8,1.0))-open));',
     ' return d; }',
     'vec3 normal(vec3 p){ float e=0.01;',
     ' return normalize(vec3(map(p+vec3(e,0,0))-map(p-vec3(e,0,0)),',
@@ -41,7 +45,11 @@
     ' vec3 light=normalize(vec3(0.6,0.8,0.7));',
     ' float diff=max(dot(n,light),0.0);',
     ' float fres=pow(1.0-max(dot(n,-rd),0.0),3.0);',
-    ' vec3 col=mix(uColorA,uColorB,fres)*(0.35+diff) + fres*0.6;',
+    ' vec3 env=mix(vec3(0.02,0.10,0.16),vec3(1.0,0.85,0.45),pow(max(n.y*0.5+0.5,0.0),2.0));',
+    ' vec3 col=mix(uColorA,uColorB,fres)*(0.3+diff) + env*fres*1.4 + fres*0.5;',
+    // Buoyancy rings: three luminous latitude bands (GEO/MAR/AERO).
+    ' float ring=smoothstep(0.03,0.0,abs(abs(p.y)-0.42))+smoothstep(0.03,0.0,abs(p.y));',
+    ' col+=ring*vec3(0.0,0.9,1.0)*0.35;',
     ' gl_FragColor=vec4(col,0.92); }'
   ].join('\n');
   var VERT = 'varying vec2 vUv; void main(){ vUv=uv;' +
