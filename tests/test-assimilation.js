@@ -58,6 +58,20 @@ const fn=c.composeErgoReply({prompt:'How do I write a function in Python?'});
 assert(/def square\(n\):/.test(fn),fn);ok('python function example');
 // Egypt splice smoothing
 assert(/old truth of the place\. (Egypt|The pyramids|Egyptian)/.test(eg),eg);ok('egypt fact splice smoothed');
+
+// Live retest 2027-01-01 fixes: band namesake, duplicate definition,
+// axolotl traits over habitat-history, recap not "recipe", poem meta.
+const mic=c.composeErgoReply({prompt:'Tell me about microphones',research:[{type:'web',payload:{extract:'A microphone is a device that converts sound into an electrical signal. The band Microphones is an American indie band from Chicago, Illinois, formed in 1996. It was the primary musical project of Phil Elverum until 2003, when he began recording as Mount Eerie.'}}]});
+assert(!/band|Elverum|Mount Eerie/i.test(mic),mic);ok('microphones: no band namesake drift: '+mic);
+const nov=c.composeErgoReply({prompt:'Tell me about novels',research:[{type:'web',payload:{extract:'A novel is a relatively long work of narrative fiction, typically written in prose and published as a book. The novel is a relatively long work of narrative fiction, typically written in prose and published as a book. The current English word derives from the Italian novella for new.'}}]});
+assert((nov.match(/relatively long work/g)||[]).length===1,nov);ok('novels: definition not duplicated');
+const axo2=c.composeErgoReply({prompt:'Tell me about axolotls',research:[{type:'web',payload:{extract:'The axolotl is a species of mole salamander. Axolotls originally inhabited a system of interconnected lakes and wetlands in the Valley of Mexico, including Lake Xochimilco and Lake Chalco. These lakes were drained by Spanish settlers after the conquest of the Aztec Empire. The axolotl keeps its feathery external gills for life and can regenerate limbs and parts of its heart.'}}]});
+assert(/gills|regenerate/i.test(axo2)&&!/drained/i.test(axo2),axo2);ok('axolotls definition-habitat-traits: '+axo2);
+assert.strictEqual(gram.correct('Recap that story for me.').corrected,'Recap that story for me.');
+ok('grammar preserves recap');
+const poem2=c.composeErgoReply({prompt:"Write me a poem",research:[{type:'native',payload:{hits:[{why:'word "poem"',value:{}}]}}]});
+assert(!/native index/i.test(poem2),poem2);ok('poem: no native-index meta leak');
+
 // dynamic sync: shipped index + condense new refs
 let condensed=0;global.Shell64Learn={learnSource:()=>{condensed++;return{added:1}}};
 global.AutumnJournal={observe:()=>{}};

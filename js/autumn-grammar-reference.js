@@ -885,6 +885,11 @@
     'deploy deployment server servers client clients database databases query queries schema schemas ' +
     'index indexes indexing cache caches token tokens authentication authorization encryption').split(/\s+/);
   CODE_TERMS.forEach(function (w) { lexAdd(w, 'noun', 300); });
+  // Conversation terms are real words too: recap -> recipe broke
+  // story recaps live, so never let spell correction corrupt them.
+  ('recap recaps recapped recapping summarize summarise summarized ' +
+   'summarised summary summaries retell retells retold').split(/\s+/)
+    .forEach(function (w) { lexAdd(w, 'verb', 300); });
   Object.keys(CLOSED_CLASS).forEach(function (k) {
     CLOSED_CLASS[k].forEach(function (w) { lexAdd(w, k, 10); });
   });

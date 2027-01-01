@@ -62,6 +62,13 @@
     s = cleanSentence(s);
     if (s.length < 25 || s.length > 320) return false;
     if (/may refer to:|disambiguation|stylized as|romantic crime film|directed, produced|stars .* in the title roles/i.test(s)) return false;
+    // Wrong-sense namesakes never join a factual synthesis unless
+    // the prompt actually asks about that sense: the band
+    // "Microphones" is not material about microphones the device.
+    var wantsNamesake = (keys || []).some(function (k) {
+      return /^(band|music|musician|film|movie|album|song|singer|rapper|actor|actress)$/.test(k);
+    });
+    if (!wantsNamesake && /\b(is|was) an? (american |british |english |indie |rock |pop )*(band|musical project|duo|trio|quartet)\b|\bmusical project of\b|\bformed in (19|20)\d\d\b.*\b(band|project)\b|\b(is|was) an? .*\b(film|movie)\b.*\b(directed|starring)\b/i.test(s)) return false;
     // Identification-difficulty recital never leads (or joins) a
     // factual synthesis: "may be difficult to distinguish from..."
     if (/\b(difficult|hard|easy) to (distinguish|tell apart|identify)\b|\bdistinguish(ed)? from\b|\bconfused with\b|\blooks? (very )?similar to\b/i.test(s)) return false;
@@ -310,8 +317,9 @@
               }
             });
           }
-          if (h.why) add('The native index remembers ' + h.why + '.',
-            'native', 0);
+          // h.why ("word \u201cpoem\u201d") is provenance for the
+          // debug/journal layer only; composing it into chat leaked
+          // "the native index remembers..." into poems. Never add it.
         });
       } else if (r.type === 'journal' && r.payload) {
         (r.payload.texts || []).forEach(function (t) {
@@ -470,7 +478,12 @@
       }
       if (intent.form === 'poem' || intent.form === 'haiku' ||
           intent.form === 'lullaby' || intent.form === 'song') {
-        var imgs = pack ? pack.images : got.items.slice(0, 3)
+        if (!pack && !topic) return null; // bare poem: clean fallback
+        var imgs = pack ? pack.images : got.items
+          .filter(function (i) {
+            return !/native index|journal|shell64|connector|lookup/i
+              .test(i.text);
+          }).slice(0, 3)
           .map(function (i) { return i.text.replace(/[.!?]$/, '')
             .toLowerCase(); });
         if (!imgs.length) return null;
@@ -551,12 +564,57 @@
           return /rayleigh|scatter/i.test(i.text);
         }).concat(chosen).slice(0, 2);
       }
-      var seenT = {}, out = [], total = 0;
+      // Role-diverse selection: definition, then habitat, then a
+      // trait/other sentence -- a second habitat-history sentence
+      // ("these lakes were drained...") must not crowd out traits
+      // (axolotl gills/regeneration) from the 3-sentence synthesis.
+      var byRole = [[], [], []];
       chosen.forEach(function (i) {
+        byRole[sentenceRole(i.text, got.keys)].push(i);
+      });
+      var ordered = [];
+      for (var r = 0; r < 3; r++) {
+        if (byRole[r].length) ordered.push(byRole[r][0]);
+      }
+      chosen.forEach(function (i) {
+        if (ordered.indexOf(i) === -1) ordered.push(i);
+      });
+      // Near-duplicate guard: "A novel is..." / "The novel is..."
+      // and a pack fact repeated by a web extract are one fact.
+      var normFact = function (t) {
+        return t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')
+          .replace(/^\s*(a|an|the)\s+/, '')
+          .split(/\s+/).filter(Boolean).map(function (w) {
+            // Light stemming so converts/convert, devices/device,
+            // signals/signal count as the same word.
+            return w.length > 3 ? w.replace(/(ing|ed|es|s)$/, '')
+              .replace(/e$/, '') : w;
+          }).join(' ');
+      };
+      var isDup = function (t) {
+        var n = normFact(t);
+        return out.some(function (o) {
+          var m = normFact(o);
+          if (n === m) return true;
+          var short = n.length < m.length ? n : m;
+          var long = n.length < m.length ? m : n;
+          if (short.length > 30 && long.indexOf(short) === 0) {
+            return true;
+          }
+          var sw = {}, common = 0, words = n.split(' ');
+          m.split(' ').forEach(function (w) { sw[w] = 1; });
+          words.forEach(function (w) { if (sw[w]) common++; });
+          return words.length > 6 &&
+            common / Math.min(words.length, m.split(' ').length) > 0.65;
+        });
+      };
+      var seenT = {}, out = [], total = 0;
+      ordered.forEach(function (i) {
         var t = cleanSentence(i.text);
         // Whole sentences only, capped by length: synthesis, never
         // a truncated recital ending mid-thought.
         if (!t || seenT[t] || !/[.!?]$/.test(t)) return;
+        if (isDup(t)) return;
         if (out.length >= 2 && total + t.length > 430) return;
         if (out.length >= 3) return;
         seenT[t] = 1; out.push(t); total += t.length;

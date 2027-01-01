@@ -1516,7 +1516,12 @@
       if (r && r.type === 'web' && r.payload) web = r.payload;
     });
     var lines = [];
-    if (correctionNoteWorthShowing(ctx)) {
+    // Follow-ups ("Recap that story") never open with a correction
+    // note; the recap itself is the reply, conversation only.
+    var earlyIntent = ctx.intent ||
+      classifyIntent(String(ctx.prompt || ''));
+    if (earlyIntent.kind !== 'followup' &&
+        correctionNoteWorthShowing(ctx)) {
       lines.push('I read that as: \u201c' + ctx.correction.corrected +
         '\u201d');
     }
