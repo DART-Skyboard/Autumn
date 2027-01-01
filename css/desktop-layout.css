@@ -161,7 +161,7 @@ body.layout-desktop #brpn-region {
   grid-column: 2 !important;
   grid-row: 1 / 2 !important;
   width: auto !important;
-  height: clamp(200px, 38vh, 420px) !important;
+  height: clamp(180px, 30vh, 320px) !important;
   min-height: 180px !important;
   max-height: none !important;
   flex-shrink: 0 !important;
