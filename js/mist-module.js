@@ -1374,7 +1374,17 @@
       leaf._mr=new THREE.Vector3(0.02,0.03,0.01);
       grp._mObjs.push(leaf); grp.add(leaf);
       var lGeo=new THREE.BufferGeometry().setFromPoints(e.curve.getPoints(36));
-      grp.add(new THREE.Line(lGeo,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.22})));
+      grp.add(new THREE.Line(lGeo,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.55})));
+      // Origin marker at Autumn's node + arrival ring at recipient node.
+      var origin=new THREE.Mesh(new THREE.IcosahedronGeometry(0.09,0),
+        new THREE.MeshBasicMaterial({color:col,wireframe:true,transparent:true,opacity:.95}));
+      origin.position.copy(e.curve.getPoint(sT)); grp.add(origin);
+      var arriveT=(sT===0)?1:0;
+      var ring=new THREE.Mesh(new THREE.TorusGeometry(0.22,0.02,6,28),
+        new THREE.MeshBasicMaterial({color:col,wireframe:true,transparent:true,opacity:.9}));
+      ring.position.copy(e.curve.getPoint(arriveT));
+      ring.rotation.set(Math.random()*3,Math.random()*3,0);
+      grp.add(ring);
     });
     sc.add(grp); _geom.push(grp);
     return true;
