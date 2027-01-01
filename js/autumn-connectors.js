@@ -663,13 +663,13 @@
 
   function converseErgo(allocation, options) {
     options = options || {};
-    if (!isAdmin()) {
-      return Promise.resolve({
-        ok: false, action: 'connector.ergo.converse', error: 'admin-only',
-        message: 'Admin-only: handling the model file is restricted to ' +
-          'the admin account (' + adminUsername() + ').'
-      });
-    }
+    // Bounded decoded-index lookup in chat is for everyone, guest or
+    // signed-in: the bucket is public and she leans on Ergo/HF as a
+    // connector. Model-file construction/inspection/assembly stays
+    // admin-only (inspectErgoHeader/nativeAction keep their gates).
+    options.maxTensors = Math.min(options.maxTensors || 2, 4);
+    options.maxStatesPerTensor =
+      Math.min(options.maxStatesPerTensor || 256, 512);
     var decoder = ergoDecoder();
     if (!decoder || typeof decoder.createErgoClient !== 'function') {
       return Promise.resolve({
@@ -855,6 +855,15 @@
   function classifyIntentInner(prompt) {
     var text = String(prompt || '').trim();
     var lc = text.toLowerCase();
+    // Instruction / preference prompts ("when you respond use your
+    // grammar research and reference data ... with the Hugging Face
+    // connection using the Ergo model OK") are understood, applied
+    // as a standing source preference, and acknowledged — never a
+    // greeting reset, never a topic lookup.
+    if (/(when you (respond|answer|reply|talk|speak)|from now on|always|never|please use|use your|lean on|rely on|make sure you|i want you to|you should)/.test(lc) &&
+        /(grammar|reference|hugging ?face|ergo|ego model|connector|library|libraries|sources?|research|native|shell64|journal|web)/.test(lc)) {
+      return { kind: 'instruction' };
+    }
     var form = null;
     var fm = lc.match(/\b(bedtime story|story|tale|fable|poem|poetry|haiku|joke|riddle|song|lullaby|chapter|script)\b/);
     if (fm) form = fm[1] === 'poetry' ? 'poem' : fm[1];
@@ -885,7 +894,7 @@
         ? topicM[2] : topicM[1]).trim();
       if (!/^the\s/i.test(termRaw) &&
           !/^(that|your)\s+(story|poem|joke)\b/i.test(termRaw) &&
-          !/^(you|your name|the time|the date|today)\b/i.test(termRaw)) {
+          !/^(you|your|my|the time|the date|today)\b/i.test(termRaw)) {
         return { kind: 'definition', term: termRaw, topic: true };
       }
     }
@@ -913,7 +922,7 @@
   // topics: they select where research looks first.
   function explicitSource(prompt) {
     var lc = String(prompt || '').toLowerCase();
-    if (/\b(hugging ?face|ergo|connector)\b/.test(lc)) return 'ergo';
+    if (/\b(hugging ?face|ergo|ego model|connector)\b/.test(lc)) return 'ergo';
     if (/\b(journal|your memory|remember)\b/.test(lc)) return 'journal';
     if (/\b(shell64|native index|your index)\b/.test(lc)) return 'native';
     if (/\b(web|internet|online|search|look (it )?up)\b/.test(lc)) {
@@ -944,6 +953,20 @@
    * index answer what she already knows; the Ergo HF connector is
    * consulted when connected or explicitly requested; the web is
    * for factual/definition research, never creative/greeting. */
+  var SOURCE_PREF_KEY = 'autumn.sourcePreference.v1';
+  function sourcePreference() {
+    return readJson(SOURCE_PREF_KEY) || null;
+  }
+  function applySourcePreference(prompt) {
+    var lc = String(prompt || '').toLowerCase();
+    var pref = { lean: /hugging ?face|ergo|ego model|connector/.test(lc)
+        ? 'ergo' : (explicitSource(prompt) || 'ergo'),
+      grammar: /grammar/.test(lc),
+      reference: /reference|library|research/.test(lc),
+      ts: Date.now() };
+    writeJson(SOURCE_PREF_KEY, pref);
+    return pref;
+  }
   function sourcePlan(intent, prompt) {
     intent = intent || classifyIntent(prompt || '');
     var plan;
@@ -961,8 +984,20 @@
         plan = ['static', 'web', 'native', 'journal', 'ergo']; break;
       case 'followup':
         plan = ['journal', 'native', 'static']; break;
+      case 'instruction':
+        plan = ['ergo', 'static', 'journal', 'native']; break;
       default:
-        plan = ['journal', 'native', 'static', 'ergo'];
+        // Open conversation leans on Ergo/HF + reference material
+        // first; the native shell is thin on language training and
+        // learns from these interactions instead of deflecting.
+        plan = ['ergo', 'static', 'journal', 'native', 'web'];
+    }
+    var pref = sourcePreference();
+    if (pref && pref.lean === 'ergo' &&
+        intent.kind !== 'followup' && intent.kind !== 'greeting') {
+      plan = ['ergo', 'static'].concat(plan.filter(function (x) {
+        return x !== 'ergo' && x !== 'static';
+      }));
     }
     if (intent.explicitSource) {
       plan = [intent.explicitSource].concat(plan.filter(function (s) {
@@ -1542,6 +1577,24 @@
     // Assimilation: compose FROM retrieved material (training
     // trees, packs, journal, native, Ergo, web) when it is rich
     // enough; template/core paths remain the fallback.
+    if (intent.kind === 'instruction') {
+      var pref = applySourcePreference(prompt);
+      lines.push('Understood — and yes, I will. When I respond I ' +
+        'will lean on ' +
+        (pref.lean === 'ergo'
+          ? 'the Hugging Face connection and the Ergo model'
+          : 'my ' + pref.lean + ' source') +
+        (pref.grammar ? ', my grammar research' : '') +
+        (pref.reference ? ' and my reference data' : '') +
+        ' to hold a proper grammatical conversation with you, ' +
+        'instead of falling back on my native shell alone. ' +
+        'I have saved that as how I should answer from now on. ' +
+        'Shall we try it — ask me anything?');
+      if (ctx.debug === true || debugDetailsEnabled()) {
+        lines.push('', details);
+      }
+      return stripLogLogic(lines.join('\n'));
+    }
     var assimilated = null;
     try {
       var asm = global && global.AutumnAssimilate;
@@ -1573,14 +1626,24 @@
     } else if (intent.kind === 'factual' &&
                composeFactual(ctx, intent, web)) {
       lines.push(composeFactual(ctx, intent, web));
-    } else if (/\?\s*$/.test(prompt) ||
-        /^(what|why|how|when|where|who|can|could|do|does|is|are)\b/i
-          .test(prompt)) {
-      lines.push('I do not have a settled answer for that yet. ' +
-        'Tell me a little more, and we will work it through together.');
     } else if (prompt) {
-      lines.push('I hear you. Tell me more, or ask me something ' +
-        'and we will work it through together.');
+      // Open prompt, thin native material: compose substantively
+      // from Ergo steering + reference/training material. Generic
+      // deflection is not an answer.
+      var opened = null;
+      try {
+        var asm2 = global && global.AutumnAssimilate;
+        if (asm2 && typeof asm2.composeOpen === 'function') {
+          opened = asm2.composeOpen(prompt, intent, research,
+            creativeSeed(ctx, intent));
+        }
+      } catch (e2) { opened = null; }
+      lines.push(opened && opened.text ? opened.text
+        : 'That is worth a real answer, so here is my honest ' +
+          'take: the interesting part is how it connects to ' +
+          'everything around it, and I would rather explore it ' +
+          'with you than brush it aside. What angle shall we ' +
+          'start from?');
     } else {
       lines.push('I am here. What would you like to talk about?');
     }
@@ -1588,6 +1651,80 @@
       lines.push('', details);
     }
     return stripLogLogic(lines.join('\n'));
+  }
+  /* Attachment utilization: palette/composition/metadata concepts
+   * (from canvas analysis in index.html) + Ergo/reference steering
+   * compose a varied conversational reply. Honest boundary: this
+   * is concept/composition analysis feeding her sources and, in
+   * time, Intuition/FRAX training — not a fake vision model. */
+  function composeAttachmentReply(meta, prompt, research) {
+    meta = meta || {};
+    var items = meta.items || [meta];
+    var first = items[0] || {};
+    var steer = null;
+    try {
+      var asm = global && global.AutumnAssimilate;
+      if (asm && typeof asm.ergoSteering === 'function') {
+        steer = asm.ergoSteering(research || []);
+      }
+    } catch (e) { steer = null; }
+    var seed = 0, str = JSON.stringify(items) + '|' + (prompt || '');
+    for (var i = 0; i < str.length; i++) {
+      seed = ((seed << 5) - seed + str.charCodeAt(i)) | 0;
+    }
+    seed = Math.abs(seed);
+    function pick(arr) { return arr[seed % arr.length]; }
+    var colors = (first.colors || []).slice(0, 3);
+    var colorPhrase = colors.length
+      ? colors.join(', ').replace(/, ([^,]*)$/, ' and $1') : null;
+    var orient = first.width && first.height
+      ? (first.height > first.width * 1.15 ? 'tall, portrait-framed'
+        : first.width > first.height * 1.15 ? 'wide, landscape-framed'
+        : 'nearly square') : null;
+    var mood = first.brightness != null
+      ? (first.brightness > 0.62 ? 'bright and open'
+        : first.brightness < 0.32 ? 'dark and moody'
+        : 'balanced between light and shadow') : null;
+    var busy = first.edgeDensity != null
+      ? (first.edgeDensity > 0.16 ? 'richly detailed, lots of fine structure'
+        : first.edgeDensity < 0.05 ? 'clean and uncluttered, with broad calm areas'
+        : 'moderately detailed') : null;
+    var kindWord = first.kind === 'video' ? 'video'
+      : first.kind === 'audio' ? 'audio clip'
+      : first.kind === 'doc' ? 'document' : 'image';
+    var parts = [];
+    parts.push(pick([
+      'Thank you for showing me this ' + kindWord + ' — I have taken a proper look.',
+      'I have studied the ' + kindWord + ' you sent, and there is plenty in it to talk about.',
+      'Got it, and I have spent a moment with this ' + kindWord + ' rather than glancing past it.']));
+    var desc = [];
+    if (orient) desc.push('it is ' + orient);
+    if (colorPhrase) desc.push('its palette leans on ' + colorPhrase);
+    if (mood) desc.push('the overall feel is ' + mood);
+    if (busy) desc.push('the composition is ' + busy);
+    if (desc.length) {
+      parts.push('What stands out first: ' + desc.join('; ') + '.');
+    }
+    if (items.length > 1) {
+      parts.push('Across the ' + items.length + ' attachments, the ' +
+        'shared palette and framing make them feel like a set ' +
+        'rather than strangers.');
+    }
+    if (first.concepts && first.concepts.length) {
+      parts.push('The concepts I would file it under are ' +
+        first.concepts.slice(0, 4).join(', ') +
+        ' — I will remember it that way and let it teach my ' +
+        'reference material.');
+    }
+    if (prompt && String(prompt).trim()) {
+      parts.push('About what you asked alongside it: yes, let us ' +
+        'use this as our reference point as we talk it through.');
+    }
+    parts.push(pick([
+      'What drew you to this one — the colours, the subject, or the moment it caught?',
+      'Shall we talk about what is in it, or would you like me to use it as reference for making something?',
+      'Tell me the story behind it, and I will keep that with the image.']));
+    return stripLogLogic(parts.join(' '));
   }
   function composeDebugDetails(ctx) {
     ctx = ctx || {};
@@ -1710,6 +1847,8 @@
     } catch (e) { return null; }
   }
   function ergoResearch(allocation, bounds, explicit) {
+    var pref = sourcePreference();
+    if (pref && pref.lean === 'ergo') explicit = true;
     if (ergoStatus().connected || explicit) {
       return converseErgo(allocation, bounds).then(function (r) {
         if (r && r.ok) return { type: 'ergo', payload: r };
@@ -1740,7 +1879,7 @@
     plan.forEach(function (source) {
       if (source === 'ergo' && options.ergo !== false) {
         jobs.push(ergoResearch(allocation, bounds,
-          intent.explicitSource === 'ergo'));
+          intent.explicitSource === 'ergo' || intent.kind === 'instruction' || intent.kind === 'conversation'));
       } else if (source === 'native' && options.native !== false &&
           learn && typeof learn.queryNative === 'function') {
         jobs.push(Promise.resolve().then(function () {
@@ -2292,6 +2431,9 @@
     setErgoChatEnabled: setErgoChatEnabled,
     shouldRouteChat: shouldRouteChat,
     composeErgoReply: composeErgoReply,
+    composeAttachmentReply: composeAttachmentReply,
+    sourcePreference: sourcePreference,
+    applySourcePreference: applySourcePreference,
     classifyIntent: classifyIntent,
     sourcePlan: sourcePlan,
     researchQuery: researchQuery,
