@@ -1,0 +1,38 @@
+{
+  "format": "shell64-native",
+  "version": 1,
+  "created": "2027-01-01T00:00:00.000Z",
+  "chunks": [
+    {
+      "id": "chunk-0001-grammar",
+      "order": 0,
+      "kind": "grammar",
+      "states": 14,
+      "checksum": "20793276",
+      "bytes": 1947
+    },
+    {
+      "id": "chunk-0002-punctuation",
+      "order": 1,
+      "kind": "grammar",
+      "states": 19,
+      "checksum": "fcf7a246",
+      "bytes": 2454
+    },
+    {
+      "id": "chunk-0003-sequence",
+      "order": 2,
+      "kind": "rule",
+      "states": 14,
+      "checksum": "4ee4bbed",
+      "bytes": 2143
+    }
+  ],
+  "assembly": {
+    "order": [
+      "chunk-0001-grammar",
+      "chunk-0002-punctuation",
+      "chunk-0003-sequence"
+    ]
+  }
+}

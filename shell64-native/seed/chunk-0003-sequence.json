@@ -1,0 +1,146 @@
+{
+  "id": "chunk-0003-sequence",
+  "kind": "rule",
+  "entries": [
+    {
+      "key": "sequence:word-boundary",
+      "tool": "s",
+      "field": true,
+      "kind": "db",
+      "angle": 0,
+      "value": {
+        "rule": "whitespace or punctuation bounds a word"
+      }
+    },
+    {
+      "key": "sequence:sentence-order",
+      "tool": "s",
+      "field": true,
+      "kind": "d+",
+      "angle": 15,
+      "value": {
+        "rule": "subject precedes predicate in a declarative sentence"
+      }
+    },
+    {
+      "key": "sequence:open-before-close",
+      "tool": "e",
+      "field": false,
+      "kind": "d+",
+      "angle": 20,
+      "value": {
+        "rule": "an opening bracket is matched by its closing bracket, innermost first"
+      }
+    },
+    {
+      "key": "sequence:quote-pair",
+      "tool": "e",
+      "field": true,
+      "kind": "db",
+      "angle": 9,
+      "value": {
+        "rule": "quotation marks occur in open/close pairs"
+      }
+    },
+    {
+      "key": "sequence:operator-between-operands",
+      "tool": "m",
+      "field": true,
+      "kind": "db",
+      "angle": 18,
+      "value": {
+        "rule": "a binary operator sits between two operands"
+      }
+    },
+    {
+      "key": "sequence:terminator-ends-sentence",
+      "tool": "k",
+      "field": false,
+      "kind": "d-",
+      "angle": -30,
+      "value": {
+        "rule": ". ? or ! ends a sentence"
+      }
+    },
+    {
+      "key": "sequence:capital-after-terminator",
+      "tool": "h",
+      "field": false,
+      "kind": "d+",
+      "angle": 22.5,
+      "value": {
+        "rule": "a sentence begins capitalized after a terminator"
+      }
+    },
+    {
+      "key": "sequence:whitespace-separates-words",
+      "tool": "e",
+      "field": false,
+      "kind": "d",
+      "angle": 0,
+      "value": {
+        "rule": "whitespace separates words and is itself neutral"
+      }
+    },
+    {
+      "key": "sequence:digit-run",
+      "tool": "m",
+      "field": true,
+      "kind": "d-",
+      "angle": -4.5,
+      "value": {
+        "rule": "consecutive digits form one number"
+      }
+    },
+    {
+      "key": "sequence:decimal-point-in-number",
+      "tool": "m",
+      "field": false,
+      "kind": "db",
+      "angle": -2.5,
+      "value": {
+        "rule": "a '.' between digits is a decimal point, not a terminator"
+      }
+    },
+    {
+      "key": "sequence:comma-in-list",
+      "tool": "s",
+      "field": true,
+      "kind": "db",
+      "angle": -10,
+      "value": {
+        "rule": "commas separate list items; final item may follow a conjunction"
+      }
+    },
+    {
+      "key": "sequence:newline-paragraph-break",
+      "tool": "e",
+      "field": false,
+      "kind": "d-",
+      "angle": -20,
+      "value": {
+        "rule": "a blank line breaks paragraphs"
+      }
+    },
+    {
+      "key": "sequence:field-mean",
+      "tool": "e",
+      "field": true,
+      "kind": "db",
+      "angle": 0,
+      "value": {
+        "rule": "a field state carries the mean angle of its members"
+      }
+    },
+    {
+      "key": "sequence:angle-limit",
+      "tool": "m",
+      "field": false,
+      "kind": "db",
+      "angle": 45,
+      "value": {
+        "rule": "every Tool Radian angle stays within -45..45 degrees; no weight decimals"
+      }
+    }
+  ]
+}

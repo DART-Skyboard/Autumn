@@ -1,0 +1,215 @@
+{
+  "id": "chunk-0002-punctuation",
+  "kind": "grammar",
+  "entries": [
+    {
+      "key": "punct:period",
+      "tool": "k",
+      "field": false,
+      "kind": "d-",
+      "angle": -30,
+      "value": {
+        "mark": ".",
+        "role": "sentence terminator"
+      }
+    },
+    {
+      "key": "punct:comma",
+      "tool": "s",
+      "field": false,
+      "kind": "db",
+      "angle": -10,
+      "value": {
+        "mark": ",",
+        "role": "clause / list separator"
+      }
+    },
+    {
+      "key": "punct:semicolon",
+      "tool": "s",
+      "field": false,
+      "kind": "db",
+      "angle": -5,
+      "value": {
+        "mark": ";",
+        "role": "linked independent clauses"
+      }
+    },
+    {
+      "key": "punct:colon",
+      "tool": "e",
+      "field": false,
+      "kind": "d+",
+      "angle": 10,
+      "value": {
+        "mark": ":",
+        "role": "introduces list, quote or explanation"
+      }
+    },
+    {
+      "key": "punct:question",
+      "tool": "p",
+      "field": false,
+      "kind": "db",
+      "angle": 20,
+      "value": {
+        "mark": "?",
+        "role": "interrogative terminator"
+      }
+    },
+    {
+      "key": "punct:exclamation",
+      "tool": "h",
+      "field": false,
+      "kind": "d+",
+      "angle": 30,
+      "value": {
+        "mark": "!",
+        "role": "exclamative terminator"
+      }
+    },
+    {
+      "key": "punct:hyphen",
+      "tool": "k",
+      "field": false,
+      "kind": "db",
+      "angle": -15,
+      "value": {
+        "mark": "-",
+        "role": "joins compounds, cuts words at line breaks"
+      }
+    },
+    {
+      "key": "punct:em-dash",
+      "tool": "k",
+      "field": false,
+      "kind": "db",
+      "angle": -25,
+      "value": {
+        "mark": "—",
+        "role": "parenthetical break"
+      }
+    },
+    {
+      "key": "punct:apostrophe",
+      "tool": "e",
+      "field": false,
+      "kind": "db",
+      "angle": 5,
+      "value": {
+        "mark": "'",
+        "role": "contraction / possessive marker"
+      }
+    },
+    {
+      "key": "punct:double-quote",
+      "tool": "e",
+      "field": false,
+      "kind": "db",
+      "angle": 9,
+      "value": {
+        "mark": "\"",
+        "role": "quotation boundary"
+      }
+    },
+    {
+      "key": "punct:open-paren",
+      "tool": "e",
+      "field": false,
+      "kind": "d+",
+      "angle": 15,
+      "value": {
+        "mark": "(",
+        "role": "opens parenthetical grouping"
+      }
+    },
+    {
+      "key": "punct:close-paren",
+      "tool": "e",
+      "field": false,
+      "kind": "d-",
+      "angle": -15,
+      "value": {
+        "mark": ")",
+        "role": "closes parenthetical grouping"
+      }
+    },
+    {
+      "key": "punct:slash",
+      "tool": "m",
+      "field": false,
+      "kind": "db",
+      "angle": 18,
+      "value": {
+        "mark": "/",
+        "role": "alternative / division"
+      }
+    },
+    {
+      "key": "punct:ampersand",
+      "tool": "s",
+      "field": false,
+      "kind": "d+",
+      "angle": 12,
+      "value": {
+        "mark": "&",
+        "role": "conjunction (and)"
+      }
+    },
+    {
+      "key": "punct:at",
+      "tool": "e",
+      "field": false,
+      "kind": "d+",
+      "angle": 8,
+      "value": {
+        "mark": "@",
+        "role": "address / mention marker"
+      }
+    },
+    {
+      "key": "punct:hash",
+      "tool": "p",
+      "field": false,
+      "kind": "d+",
+      "angle": 14,
+      "value": {
+        "mark": "#",
+        "role": "tag / heading marker"
+      }
+    },
+    {
+      "key": "punct:asterisk",
+      "tool": "h",
+      "field": false,
+      "kind": "db",
+      "angle": 24,
+      "value": {
+        "mark": "*",
+        "role": "emphasis / multiplication"
+      }
+    },
+    {
+      "key": "punct:underscore",
+      "tool": "s",
+      "field": false,
+      "kind": "d-",
+      "angle": -8,
+      "value": {
+        "mark": "_",
+        "role": "word joiner in identifiers"
+      }
+    },
+    {
+      "key": "punct:ellipsis",
+      "tool": "p",
+      "field": false,
+      "kind": "db",
+      "angle": -18,
+      "value": {
+        "mark": "...",
+        "role": "trailing off / omission"
+      }
+    }
+  ]
+}

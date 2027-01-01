@@ -1,0 +1,160 @@
+{
+  "id": "chunk-0001-grammar",
+  "kind": "grammar",
+  "entries": [
+    {
+      "key": "class:vowel",
+      "tool": "e",
+      "field": true,
+      "kind": "db",
+      "angle": 12.5,
+      "value": {
+        "members": "aeiouAEIOU",
+        "role": "vowel nucleus"
+      }
+    },
+    {
+      "key": "class:consonant",
+      "tool": "p",
+      "field": true,
+      "kind": "db",
+      "angle": -12.5,
+      "value": {
+        "members": "bcdfghjklmnpqrstvwxyzBCDFGHJKLMNPQRSTVWXYZ",
+        "role": "consonant onset/coda"
+      }
+    },
+    {
+      "key": "class:letter",
+      "tool": "e",
+      "field": true,
+      "kind": "db",
+      "angle": 10,
+      "value": {
+        "members": "A-Za-z",
+        "role": "alphabetic character"
+      }
+    },
+    {
+      "key": "class:uppercase",
+      "tool": "h",
+      "field": false,
+      "kind": "d+",
+      "angle": 22.5,
+      "value": {
+        "members": "A-Z",
+        "role": "capital / emphasis onset"
+      }
+    },
+    {
+      "key": "class:lowercase",
+      "tool": "s",
+      "field": false,
+      "kind": "d-",
+      "angle": -22.5,
+      "value": {
+        "members": "a-z",
+        "role": "lowercase continuation"
+      }
+    },
+    {
+      "key": "class:digit",
+      "tool": "m",
+      "field": true,
+      "kind": "d-",
+      "angle": -4.5,
+      "value": {
+        "members": "0123456789",
+        "role": "numeric digit (Maze data)"
+      }
+    },
+    {
+      "key": "class:whitespace",
+      "tool": "e",
+      "field": false,
+      "kind": "d",
+      "angle": 0,
+      "value": {
+        "members": " \\t\\n\\r",
+        "role": "separator, neutral state"
+      }
+    },
+    {
+      "key": "class:word-character",
+      "tool": "p",
+      "field": true,
+      "kind": "db",
+      "angle": 7.5,
+      "value": {
+        "members": "A-Za-z0-9_",
+        "role": "word constituent"
+      }
+    },
+    {
+      "key": "class:operator",
+      "tool": "m",
+      "field": true,
+      "kind": "db",
+      "angle": 18,
+      "value": {
+        "members": "+-*/%=<>",
+        "role": "operator between operands"
+      }
+    },
+    {
+      "key": "class:equals",
+      "tool": "m",
+      "field": false,
+      "kind": "d",
+      "angle": 0,
+      "value": {
+        "members": "=",
+        "role": "equals: Maze neutral 0.0 degrees"
+      }
+    },
+    {
+      "key": "class:open-bracket",
+      "tool": "e",
+      "field": false,
+      "kind": "d+",
+      "angle": 15,
+      "value": {
+        "members": "([{",
+        "role": "opens a grouping envelope"
+      }
+    },
+    {
+      "key": "class:close-bracket",
+      "tool": "e",
+      "field": false,
+      "kind": "d-",
+      "angle": -15,
+      "value": {
+        "members": ")]}",
+        "role": "closes a grouping envelope"
+      }
+    },
+    {
+      "key": "class:quote",
+      "tool": "e",
+      "field": true,
+      "kind": "db",
+      "angle": 9,
+      "value": {
+        "members": "\"'`",
+        "role": "quotation boundary"
+      }
+    },
+    {
+      "key": "class:control",
+      "tool": "k",
+      "field": false,
+      "kind": "d-",
+      "angle": -36,
+      "value": {
+        "members": "U+0000-U+001F",
+        "role": "control character, cut from text flow"
+      }
+    }
+  ]
+}
