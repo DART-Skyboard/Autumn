@@ -134,14 +134,54 @@
     }
   }
 
+
+  var _reconnectShown=false;
+  function _showReconnect(){
+    if(_reconnectShown) return;
+    var host=document.getElementById('as-contact-status');
+    if(!host||!host.parentNode) return;
+    _reconnectShown=true;
+    var b=document.createElement('button');
+    b.id='as-reconnect'; b.textContent='↻ RECONNECT GITHUB';
+    b.style.cssText='display:block;margin:6px auto;background:transparent;'+
+      'border:1px solid rgba(191,95,255,.6);color:#df8fff;padding:5px 12px;'+
+      'border-radius:3px;cursor:pointer;font-family:var(--font-d,monospace);'+
+      'font-size:.3rem;letter-spacing:1px';
+    b.onclick=function(){
+      // Clear the dead token so the login flow starts clean, then run
+      // the same GitHub OAuth/device flow as the profile login button.
+      try{
+        if(window._ghAuth){ window._ghAuth.token=''; window._ghAuth.loggedIn=false; }
+        localStorage.removeItem('_gh_token');
+        localStorage.removeItem('gh_token');
+      }catch(e){}
+      AS.contactsLoaded=false; _reconnectShown=false; b.remove();
+      if(typeof window._ghStartOAuth==='function') window._ghStartOAuth();
+      else _setContactStatus('USE PROFILE → CONNECT GITHUB');
+    };
+    host.parentNode.insertBefore(b, host.nextSibling);
+  }
+
   function _fetchGitHubFollowing(token){
     _setContactStatus('FETCHING GITHUB CONTACTS...');
     fetch('https://api.github.com/user/following?per_page=100',{
       headers:{'Authorization':'token '+token,'Accept':'application/vnd.github.v3+json'},
       signal:AbortSignal.timeout(8000)
-    }).then(function(r){ return r.ok?r.json():null; })
+    }).then(function(r){
+        if(r.status===401){
+          // GitHub "Bad credentials": stored token expired/revoked.
+          // Retry cannot fix it — reconnecting can.
+          _setContactStatus('GITHUB CONNECTION EXPIRED — TAP RECONNECT');
+          _showReconnect();
+          return null;
+        }
+        return r.ok?r.json():null;
+      })
       .then(function(list){
-        if(!Array.isArray(list)){ _setContactStatus('NOT SIGNED IN — LOGIN WITH GITHUB'); return; }
+        if(!Array.isArray(list)){
+          if(!_reconnectShown) _setContactStatus('NOT SIGNED IN — LOGIN WITH GITHUB');
+          return;
+        }
         AS.contacts=list.map(function(u){ return {login:u.login,avatar_url:u.avatar_url,starred:false}; });
         AS.contactsLoaded=true;
         // Restore starred state from saved list
@@ -671,7 +711,7 @@
       '#as-trigger-lbl{font-family:var(--font-d,monospace);font-size:.22rem;letter-spacing:2px;',
         'color:rgba(191,95,255,.45);writing-mode:vertical-rl;text-orientation:mixed}',
       // Main overlay
-      '#as-overlay{position:fixed;right:36px;top:272px;z-index:9398;width:min(270px,calc(100vw - 48px));',
+      '#as-overlay{position:fixed;right:36px;top:180px;z-index:9398;width:min(360px,calc(100vw - 48px));max-height:calc(100vh - 200px);overflow-y:auto;',
         'display:flex;flex-direction:column;',
         'transform:translateX(calc(100% + 44px));transition:transform .32s cubic-bezier(.23,1,.32,1),opacity .32s;',
         'opacity:0;pointer-events:none}',
@@ -696,7 +736,7 @@
         'font-size:.28rem;letter-spacing:1px;white-space:nowrap;transition:all .15s}',
       '#as-star-send.as-active{border-color:#bf5fff;color:#bf5fff;box-shadow:0 0 8px rgba(191,95,255,.3)}',
       // Contact list
-      '#as-contacts-list{max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;',
+      '#as-contacts-list{max-height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;',
         'scrollbar-width:thin;scrollbar-color:rgba(191,95,255,.2) transparent}',
       '.as-contact{display:flex;align-items:center;gap:6px;padding:3px 5px;border-radius:3px;',
         'cursor:pointer;transition:background .15s}',
@@ -721,7 +761,7 @@
         'background:transparent;overflow:hidden;flex-shrink:0}',
       // Textile canvas
       '#as-textile-canvas{display:block;touch-action:none;cursor:crosshair;',
-        'border:1px solid rgba(191,95,255,.4);border-radius:3px;width:100%}',
+        'border:1px solid rgba(191,95,255,.4);border-radius:3px;width:100%;aspect-ratio:8/7;height:auto}',
       // Bottom row
       '#as-bottom-row{display:flex;gap:4px;width:100%;justify-content:space-between}',
       '#as-btn-rand{flex:1;background:transparent;border:1px solid rgba(191,95,255,.5);color:rgba(191,95,255,.8);',
@@ -782,7 +822,7 @@
           '<button class="as-tool" data-tool="cross" onclick="asSetTool(\'cross\')">+</button>',
           '<input type="color" id="as-color-pick" value="#00e5ff" oninput="asSetColor(this.value)" title="Color">',
         '</div>',
-        '<canvas id="as-textile-canvas" width="240" height="180"></canvas>',
+        '<canvas id="as-textile-canvas" width="480" height="420"></canvas>',
         '<div id="as-bottom-row">',
           '<button id="as-btn-rand" onclick="asRandomize()">⟳ RAND</button>',
           '<button id="as-btn-clear" onclick="asClear()">✕</button>',
