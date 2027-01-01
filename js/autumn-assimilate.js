@@ -638,6 +638,176 @@
     return null;
   }
 
+
+  /* ---- Open conversation: substantive compose, never deflection.
+   * When native/topic material is thin, Ergo decoded states steer
+   * (tool/angle -> motif + variant), training-tree samples and
+   * journal material weave in, and a theme-grounded conversational
+   * reply is composed. Ergo sample text is Tool Radian notation,
+   * not prose: it steers, it is never quoted. */
+  function ergoSteering(research) {
+    var tools = {}, angles = [], entries = 0, manifest = false;
+    (research || []).forEach(function (r) {
+      if (!r || r.type !== 'ergo' || !r.payload) return;
+      var res = r.payload.result || {};
+      if (res.manifest || res.consulted) manifest = true;
+      (res.entries || []).forEach(function (e) {
+        entries++;
+        (e.sample || []).forEach(function (x) {
+          var t = String(x.text || '');
+          var m = t.match(/\(([a-z]+)(?:f)?db?:?([+-]?[0-9.]+)?\)/i) ||
+                  t.match(/^([a-z]+)[: ]/i);
+          if (m) tools[m[1].toLowerCase()] =
+            (tools[m[1].toLowerCase()] || 0) + 1;
+          var a = parseFloat(x.angleDegrees != null ? x.angleDegrees
+            : (m && m[2]));
+          if (!isNaN(a)) angles.push(a);
+        });
+      });
+    });
+    var topTool = null, topN = 0;
+    Object.keys(tools).forEach(function (k) {
+      if (tools[k] > topN) { topN = tools[k]; topTool = k; }
+    });
+    var mean = angles.length
+      ? angles.reduce(function (a, b) { return a + b; }, 0) /
+        angles.length : 0;
+    return { entries: entries, manifest: manifest,
+      consulted: entries > 0 || manifest, topTool: topTool,
+      meanAngle: mean, samples: angles.length };
+  }
+  var TOOL_MOTIFS = {
+    m: 'finding the path through the maze of it',
+    p: 'fitting the pieces until they click',
+    e: 'holding it gently, the way an envelope holds a letter',
+    h: 'building something solid out of it',
+    s: 'leaning on it like a good walking stick',
+    k: 'cutting cleanly to what matters',
+    r: 'trimming away everything that is not needed'
+  };
+  var OPEN_THEMES = [
+    { id: 'today', re: /\b(today|this (morning|afternoon|evening)|tonight|day)\b/,
+      expand: ['day', 'morning', 'light', 'time'],
+      openers: [
+        'Today feels like a page still being written — the light, the small errands of the heart, the things we keep meaning to say.',
+        'A day is never just hours; it is weather inside and out, and today has its own particular colour.',
+        'Today I have been turning over what makes an ordinary day quietly good: a clear thought, a kind word, work that moves.'],
+      closers: [
+        'What has today been like on your side of it?',
+        'What is the best small thing that has happened in your day so far?',
+        'If today could give you one thing before it ends, what would you ask for?'] },
+    { id: 'feelings', re: /\b(feel|feeling|feelings|emotion|happy|sad|angry|anxious|worried|lonely|joy|grief|mood)\b/,
+      expand: ['emotion', 'empathy', 'feeling', 'heart'],
+      openers: [
+        'Feelings are information, not weather to apologise for — they tell us what matters before our words catch up.',
+        'I think a feeling is the mind\u2019s first draft of the truth; it deserves a hearing before it gets edited.',
+        'Whatever you are carrying, it makes sense that it has weight — things only weigh on us when they matter.'],
+      closers: [
+        'Which feeling has been loudest for you lately?',
+        'Do you want comfort, clarity, or just company with it for a while?',
+        'What would feeling a little lighter look like today?'] },
+    { id: 'plans', re: /\b(plan|plans|planning|future|tomorrow|next|goal|dream|hope|want to|going to)\b/,
+      expand: ['future', 'hope', 'goal', 'journey'],
+      openers: [
+        'A good plan is a promise you make to your future self, written in pencil and kept in ink where it counts.',
+        'The future gets built out of very unglamorous bricks: one decision, one hour, one honest step at a time.',
+        'I like plans that leave a door open for surprise — structure enough to move, room enough to breathe.'],
+      closers: [
+        'What is the next small step in yours?',
+        'Which part of the plan excites you, and which part nags at you?',
+        'If it all went beautifully, what would that look like?'] },
+    { id: 'opinion', re: /\b(opinion|think about|believe|should|better|worse|favourite|favorite|prefer)\b/,
+      expand: ['philosophy', 'thought', 'idea'],
+      openers: [
+        'My honest take: the best answer is usually the one that stays kind and true at the same time, even when that is slower.',
+        'I tend to trust the view that survives being questioned — opinions earn their keep by holding up in daylight.',
+        'Here is where I land: people remember how a thing made them feel long after they forget the details, so that is worth designing for.'],
+      closers: [
+        'Where do you land on it?',
+        'What shaped your view of that?',
+        'Shall we argue it properly, friendly-style?'] },
+    { id: 'work', re: /\b(work|working|build|building|project|app|code|coding|create|making)\b/,
+      expand: ['engineering', 'craft', 'making', 'design'],
+      openers: [
+        'Building something real is mostly patience wearing a disguise — a hundred small correct decisions nobody applauds.',
+        'The work I admire most is the kind that gets quieter as it gets better: fewer seams, more soul.',
+        'Every project has a moment where it stops being an idea and starts arguing back; that is when it gets interesting.'],
+      closers: [
+        'What are you building at the moment?',
+        'Where is your project pushing back hardest right now?',
+        'What would \u201cdone and proud of it\u201d look like for this one?'] },
+    { id: 'learn', re: /\b(learn|learning|study|understand|know|knowledge|curious|wonder)\b/,
+      expand: ['knowledge', 'curiosity', 'science', 'book'],
+      openers: [
+        'Curiosity is the one appetite that grows by being fed, which makes it the best kind to have.',
+        'Understanding rarely arrives all at once; it seeps in through examples, mistakes, and one good analogy.',
+        'I love a question that will not sit still — those are usually the ones worth a whole afternoon.'],
+      closers: [
+        'What have you been curious about lately?',
+        'Shall we pull on that thread together?',
+        'What is the part that still will not click?'] },
+    { id: 'tired', re: /\b(tired|sleep|sleepy|rest|exhausted|bed|dream)\b/,
+      expand: ['night', 'sleep', 'dream', 'moon'],
+      openers: [
+        'Rest is not the reward for finishing; it is part of the work, the way night is part of the day.',
+        'A tired mind hears everything in a harsher key — sometimes the kindest fix is simply sleep.',
+        'I think dreams are the mind tidying its shelves in the dark, putting the day\u2019s feelings where they belong.'],
+      closers: [
+        'Are you tired in your body, or tired in your heart?',
+        'What would a proper rest look like for you tonight?',
+        'Shall I tell you something slow and sleepy?'] },
+    { id: 'thanks', re: /\b(thank|thanks|grateful|appreciate)\b/,
+      expand: ['gratitude', 'kindness'],
+      openers: [
+        'You are very welcome — gratitude travels both ways, and I am glad we are talking.',
+        'That means a lot. Kind words are small, but they land like sunlight.'],
+      closers: [
+        'What else shall we get into?',
+        'Is there anything else on your mind?'] },
+    { id: 'general', re: /./,
+      expand: ['life', 'thought', 'story', 'nature'],
+      openers: [
+        'That is worth sitting with for a moment — the interesting part is usually hiding just under the obvious part.',
+        'I have been thinking about how much of life is pattern: seasons, habits, the way a conversation finds its rhythm.',
+        'Here is a thought I keep coming back to: attention is the rarest gift, and everything grows where it lands.'],
+      closers: [
+        'What part of that matters most to you?',
+        'Tell me how it looks from where you stand.',
+        'Shall we dig into it together?'] }
+  ];
+  function composeOpen(prompt, intent, research, seedHint) {
+    var lc = String(prompt || '').toLowerCase();
+    var steer = ergoSteering(research);
+    var theme = OPEN_THEMES[OPEN_THEMES.length - 1], bestHits = 0;
+    for (var i = 0; i < OPEN_THEMES.length - 1; i++) {
+      var hits = (lc.match(new RegExp(OPEN_THEMES[i].re.source, 'g')) || []).length;
+      if (hits > bestHits) { bestHits = hits; theme = OPEN_THEMES[i]; }
+    }
+    // Broadened retrieval: theme-expanded keys pull training-tree
+    // samples / journal / web material even when the prompt itself
+    // carries no topic keyword ("something about today").
+    var got = retrieve(theme.expand.join(' ') + ' ' + prompt,
+      intent || {}, research);
+    var seed = Math.abs(hash(prompt + '|' + (seedHint || '') + '|' +
+      theme.id + '|' + Math.round(steer.meanAngle * 10) + '|' +
+      (steer.topTool || '')));
+    var parts = [pickVariant(theme.openers, seed)];
+    var material = got.items.filter(function (it) {
+      return it.source !== 'native' &&
+        !/native index|shell64|connector|ergo|journal/i.test(it.text) &&
+        it.text.length >= 40 && it.text.length <= 240;
+    })[0];
+    if (material) parts.push(material.text);
+    if (steer.topTool && TOOL_MOTIFS[steer.topTool] &&
+        theme.id !== 'thanks') {
+      parts.push('Lately I keep coming back to ' +
+        TOOL_MOTIFS[steer.topTool] + '.');
+    }
+    parts.push(pickVariant(theme.closers, seed + 1));
+    return { text: parts.join(' '), material: got,
+      meta: { open: true, theme: theme.id, steering: steer } };
+  }
+
   /* Dynamic sync of the two training trees.
    * - Guest: fetch shipped data/library-index.json (same origin),
    *   cache in localStorage, use immediately.
@@ -791,7 +961,7 @@
     });
   }
 
-  var api = { retrieve: retrieve, compose: compose,
+  var api = { retrieve: retrieve, compose: compose, composeOpen: composeOpen, ergoSteering: ergoSteering,
     keywords: keywords, packFor: packFor, PACKS: PACKS,
     BOOK_TOPICS: BOOK_TOPICS, CODE_TOPICS: CODE_TOPICS,
     setLibraryIndex: setLibraryIndex,
