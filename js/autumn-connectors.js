@@ -2228,6 +2228,17 @@
           r.ok ? 'connected' : (r.message || r.error));
       }
     });
+    try {
+      if (global.speechSynthesis &&
+          typeof global.speechSynthesis.addEventListener === 'function' &&
+          !global.speechSynthesis.__acVoices) {
+        global.speechSynthesis.__acVoices = true;
+        global.speechSynthesis.addEventListener('voiceschanged',
+          function () {
+            if (mountedPanel && !mountedPanel.hidden) refreshPanel();
+          });
+      }
+    } catch (e) { /* voice list refresh is best-effort */ }
     var chatTries = 0;
     var chatPoll = setInterval(function () {
       chatTries++;
