@@ -1069,6 +1069,320 @@
     ];
   }
 
+  /* ---------------- High-quality audio + barge-in ----------------
+   * Free sources only (researched 2027-01-01): there is no longer a
+   * genuinely free, stable, CORS-enabled hosted neural TTS API with
+   * no key. Default = ranked browser speechSynthesis voices (Edge
+   * "Online (Natural)" neural voices are the best free source;
+   * Chrome Google voices next; Apple Premium/Enhanced next), chunked
+   * by sentence so long replies do not silently stop. Optional =
+   * Hugging Face Inference Providers TTS (Kokoro-82M) with the user's
+   * own HF token — that path needs HF credits (free accounts get
+   * none), so it is opt-in only and falls back to system voices on
+   * 401/402/network error. No keys are ever hardcoded. */
+  var AUDIO_KEY = 'autumn.audio.v1';
+  var HF_TTS_URL = 'https://router.huggingface.co/v1/audio/speech';
+  var HF_TTS_MODEL = 'hexgrad/Kokoro-82M';
+  var HF_TTS_VOICE = 'af_heart';
+  function audioSettings() {
+    var v = readJson(AUDIO_KEY) || {};
+    return {
+      engine: v.engine === 'hf' ? 'hf' : 'system',
+      voiceURI: v.voiceURI || null,
+      localOnly: !!v.localOnly,
+      lang: v.lang || 'en-US',
+      hfModel: v.hfModel || HF_TTS_MODEL,
+      hfVoice: v.hfVoice || HF_TTS_VOICE
+    };
+  }
+  function setAudioSettings(patch) {
+    var next = Object.assign(audioSettings(), patch || {});
+    writeJson(AUDIO_KEY, next);
+    return next;
+  }
+  var KNOWN_GOOD_VOICES = ['aria', 'jenny', 'ava', 'emma', 'guy',
+    'brian', 'christopher', 'eric', 'michelle', 'ana', 'sonia',
+    'ryan', 'samantha', 'daniel', 'karen', 'moira', 'tessa'];
+  function voiceScore(voice, lang) {
+    if (!voice) return -Infinity;
+    var name = String(voice.name || '');
+    var lower = name.toLowerCase();
+    var vlang = String(voice.lang || '').replace('_', '-');
+    var want = String(lang || 'en-US');
+    var score = 0;
+    if (vlang.toLowerCase() === want.toLowerCase()) score += 50;
+    else if (vlang.slice(0, 2).toLowerCase() ===
+             want.slice(0, 2).toLowerCase()) score += 25;
+    else score -= 100;
+    if (/online \(natural\)/.test(lower)) score += 100;
+    else if (/natural|neural|premium|enhanced/.test(lower)) score += 80;
+    if (/^google\b/.test(lower)) score += 60;
+    if (KNOWN_GOOD_VOICES.some(function (n) {
+      return lower.indexOf(n) >= 0;
+    })) score += 40;
+    if (/espeak|compact/.test(lower)) score -= 50;
+    if (/microsoft (david|zira|mark)\b/.test(lower)) score -= 50;
+    if (voice.localService === false) score += 5; // weak online signal
+    if (voice.default) score += 2;
+    return score;
+  }
+  function rankVoices(voices, options) {
+    options = options || {};
+    var lang = options.lang || audioSettings().lang;
+    return (voices || []).filter(function (v) {
+      return !options.localOnly || v.localService;
+    }).map(function (v) {
+      return { voice: v, score: voiceScore(v, lang) };
+    }).sort(function (a, b) { return b.score - a.score; });
+  }
+  function systemVoices() {
+    try {
+      if (global && global.speechSynthesis &&
+          typeof global.speechSynthesis.getVoices === 'function') {
+        return global.speechSynthesis.getVoices() || [];
+      }
+    } catch (e) { /* ignore */ }
+    return [];
+  }
+  function pickVoice(options) {
+    options = options || {};
+    var settings = audioSettings();
+    var ranked = rankVoices(options.voices || systemVoices(), {
+      lang: options.lang || settings.lang,
+      localOnly: options.localOnly != null ? options.localOnly
+                                           : settings.localOnly
+    });
+    if (!ranked.length) return null;
+    var wanted = options.voiceURI || settings.voiceURI;
+    if (wanted) {
+      var chosen = ranked.filter(function (r) {
+        return r.voice.voiceURI === wanted || r.voice.name === wanted;
+      })[0];
+      if (chosen) return chosen.voice;
+    }
+    return ranked[0].voice;
+  }
+  /* Sentence chunking: Chrome Google voices silently stop after
+   * ~15s on one long utterance; <=180-char chunks avoid that and
+   * give barge-in clean sentence boundaries to resume from. */
+  function splitSpeechChunks(text, maxLen) {
+    maxLen = maxLen || 180;
+    var clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    var sentences = clean.match(/[^.!?…\n]+[.!?…]+["')\]]*\s*|[^.!?…\n]+$/g) ||
+      [clean];
+    var chunks = [];
+    sentences.forEach(function (s) {
+      s = s.trim();
+      while (s.length > maxLen) {
+        var cut = s.lastIndexOf(' ', maxLen);
+        if (cut < 40) cut = maxLen;
+        chunks.push(s.slice(0, cut).trim());
+        s = s.slice(cut).trim();
+      }
+      if (s) chunks.push(s);
+    });
+    return chunks;
+  }
+  /* Speech queue = the delivery being spoken. Barge-in reads
+   * remainder() (unsaid sentences), cancels, and can resume later. */
+  var speechQueue = { chunks: [], index: 0, speaking: false,
+                      engine: null, text: '', onDone: null };
+  function speechRemainder() {
+    return speechQueue.chunks.slice(speechQueue.index).join(' ');
+  }
+  function stopSpeaking() {
+    var remainder = speechRemainder();
+    speechQueue.chunks = []; speechQueue.index = 0;
+    speechQueue.speaking = false; speechQueue.onDone = null;
+    try {
+      if (global && global.speechSynthesis &&
+          typeof global.speechSynthesis.cancel === 'function') {
+        global.speechSynthesis.cancel();
+      }
+    } catch (e) { /* ignore */ }
+    if (speechQueue.audio) {
+      try { speechQueue.audio.pause(); } catch (e) { /* ignore */ }
+      speechQueue.audio = null;
+    }
+    return remainder;
+  }
+  function speakSystemChunk(chunk, voice, done) {
+    var utter = new global.SpeechSynthesisUtterance(chunk);
+    if (voice) utter.voice = voice;
+    utter.lang = (voice && voice.lang) || audioSettings().lang;
+    utter.rate = 1.0; utter.pitch = 1.0;
+    var finished = false;
+    function finish() { if (!finished) { finished = true; done(); } }
+    utter.onend = finish; utter.onerror = finish;
+    global.speechSynthesis.speak(utter);
+    // Safety: some engines drop onend for cancelled utterances.
+    var safety = setTimeout(function () {
+      try {
+        if (!global.speechSynthesis.speaking &&
+            !global.speechSynthesis.pending) finish();
+      } catch (e) { finish(); }
+    }, Math.max(4000, chunk.length * 120));
+    if (safety && safety.unref) safety.unref();
+  }
+  function speakHfChunk(chunk, done) {
+    var settings = audioSettings();
+    var token = hfToken();
+    if (!token || typeof fetch !== 'function') {
+      return Promise.reject(new Error('hf-tts-unavailable'));
+    }
+    return fetch(HF_TTS_URL, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token,
+                 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: settings.hfModel,
+        voice: settings.hfVoice, input: chunk })
+    }).then(function (res) {
+      if (!res.ok) throw new Error('hf-tts-http-' + res.status);
+      return res.blob();
+    }).then(function (blob) {
+      return new Promise(function (resolve, reject) {
+        if (!global || typeof global.Audio !== 'function' ||
+            !global.URL || !global.URL.createObjectURL) {
+          reject(new Error('audio-playback-unavailable')); return;
+        }
+        var audio = new global.Audio(global.URL.createObjectURL(blob));
+        speechQueue.audio = audio;
+        audio.onended = function () { resolve(); };
+        audio.onerror = function () {
+          reject(new Error('audio-playback-error'));
+        };
+        var p = audio.play();
+        if (p && p.catch) p.catch(reject);
+      });
+    }).then(done);
+  }
+  /* Speak text at the best free quality available. Returns engine
+   * used ('hf' | 'system' | 'none'); onDone fires when the queue
+   * drains (not when cancelled by barge-in). */
+  function speakHighQuality(text, options) {
+    options = options || {};
+    var chunks = splitSpeechChunks(text);
+    if (!chunks.length) return 'none';
+    var settings = audioSettings();
+    var engine = options.engine || settings.engine;
+    var canSystem = !!(global && global.speechSynthesis &&
+      typeof global.SpeechSynthesisUtterance === 'function');
+    if (engine === 'hf' && !hfToken()) engine = 'system';
+    if (engine === 'system' && !canSystem) return 'none';
+    stopSpeaking();
+    speechQueue = { chunks: chunks, index: 0, speaking: true,
+      engine: engine, text: String(text), audio: null,
+      onDone: options.onDone || null };
+    var voice = engine === 'system' ? pickVoice(options) : null;
+    (function next() {
+      if (!speechQueue.speaking) return; // cancelled (barge-in)
+      if (speechQueue.index >= speechQueue.chunks.length) {
+        speechQueue.speaking = false;
+        var cb = speechQueue.onDone; speechQueue.onDone = null;
+        if (cb) cb();
+        return;
+      }
+      var chunk = speechQueue.chunks[speechQueue.index++];
+      if (speechQueue.engine === 'hf') {
+        speakHfChunk(chunk, next).catch(function () {
+          // 401/402/CORS/network: fall back to ranked system voices
+          // for this and remaining chunks, never fail silently.
+          speechQueue.engine = 'system';
+          speechQueue.index--;
+          if (!canSystem) { speechQueue.speaking = false; return; }
+          voice = pickVoice(options);
+          next();
+        });
+      } else {
+        speakSystemChunk(chunk, voice, next);
+      }
+    })();
+    return engine;
+  }
+  /* STT quality config for Web Speech recognition (Chrome/Edge/
+   * Safari; no Firefox). Interim results on, one alternative,
+   * explicit lang; continuous off + caller restart beats Chrome
+   * auto-end and iOS final-withholding quirks. */
+  function recognitionConfig(lang) {
+    return { lang: lang || audioSettings().lang,
+             interimResults: true, continuous: false,
+             maxAlternatives: 1 };
+  }
+  function configureRecognition(rec, lang) {
+    if (!rec) return rec;
+    var cfg = recognitionConfig(lang);
+    rec.lang = cfg.lang;
+    rec.interimResults = cfg.interimResults;
+    rec.continuous = cfg.continuous;
+    rec.maxAlternatives = cfg.maxAlternatives;
+    return rec;
+  }
+
+  /* Barge-in: a prompt arriving while Autumn is thinking/typing/
+   * speaking is read and decided on. Stop/correction/question/
+   * urgency -> answer now, then resume the interrupted remainder
+   * with a bridge. Addition/continuation -> fold into context and
+   * pick it up right after the current delivery. */
+  var delivery = { phase: 'idle', prompt: null, replyText: '',
+                   route: null, folded: [], resumeText: '' };
+  function decideInterruption(text, context) {
+    var raw = String(text || '').trim();
+    var lower = ' ' + raw.toLowerCase().replace(/[’]/g, "'") + ' ';
+    var allocation = null;
+    try {
+      var grammar = global && global.AutumnGrammarReference;
+      if (grammar && typeof grammar.allocate === 'function') {
+        allocation = grammar.allocate(raw);
+      }
+    } catch (e) { /* heuristics below still apply */ }
+    var intent = allocation && allocation.grammar &&
+      allocation.grammar.intent;
+    function decide(action, reason, resume) {
+      return { action: action, reason: reason,
+               resume: resume !== false, intent: intent || null };
+    }
+    if (/^\s*(stop|halt|quiet|shut up|enough|cancel|never ?mind)\b/.test(lower) ||
+        /\b(stop talking|stop speaking|be quiet)\b/.test(lower)) {
+      return decide('immediate', 'explicit-stop', false);
+    }
+    if (/\b(wait|hold on|actually|no wait|that's wrong|that is wrong|incorrect|you're wrong|correction)\b/.test(lower) ||
+        /^\s*no[,.!]/.test(lower)) {
+      return decide('immediate', 'correction');
+    }
+    if (/\b(urgent|urgently|right now|immediately|asap|emergency|quickly|hurry)\b/.test(lower)) {
+      return decide('immediate', 'urgency');
+    }
+    if (/^\s*(also|and also|additionally|plus|oh and|by the way|another thing)\b/.test(lower) ||
+        /\b(when you're done|when you are done|after that|afterwards|then also)\b/.test(lower)) {
+      return decide('fold', 'addition');
+    }
+    if (raw.indexOf('?') >= 0 ||
+        (intent && intent.indexOf('question') === 0)) {
+      return decide('immediate', 'question');
+    }
+    if (intent === 'greeting' || intent === 'farewell') {
+      return decide('fold', intent);
+    }
+    if (intent && intent.indexOf('command') === 0) {
+      return decide('immediate', 'command');
+    }
+    // Plain statement mid-delivery: context, not a derailment.
+    return decide('fold', 'statement-context');
+  }
+  function learnInterruption(text, decision) {
+    try {
+      var learn = global && global.Shell64Learn;
+      var grammar = global && global.AutumnGrammarReference;
+      if (learn && grammar && typeof learn.learnAllocation === 'function') {
+        learn.learnAllocation(grammar.allocate(String(text)),
+          { source: 'chat:barge-in:' + decision.action + ':' +
+                    decision.reason });
+      }
+    } catch (e) { /* learning never breaks chat */ }
+  }
+
+
   var api = {
     ERGO_BUCKET_URL: ERGO_BUCKET_URL,
     ERGO_RESOLVE_BASE: ERGO_RESOLVE_BASE,
@@ -1101,6 +1415,20 @@
     handleChatPrompt: handleChatPrompt,
     researchAll: researchAll,
     speakReply: speakReply,
+    audioSettings: audioSettings,
+    setAudioSettings: setAudioSettings,
+    rankVoices: rankVoices,
+    pickVoice: pickVoice,
+    voiceScore: voiceScore,
+    splitSpeechChunks: splitSpeechChunks,
+    speakHighQuality: speakHighQuality,
+    stopSpeaking: stopSpeaking,
+    speechRemainder: speechRemainder,
+    recognitionConfig: recognitionConfig,
+    configureRecognition: configureRecognition,
+    decideInterruption: decideInterruption,
+    deliveryState: function () { return delivery; },
+    handleBargeIn: handleBargeIn,
     hasPendingAttachments: hasPendingAttachments,
     installHandleSendWrap: installHandleSendWrap,
     inspectErgoHeader: inspectErgoHeader,
@@ -1424,7 +1752,75 @@
         'Building/assembling shell64 is admin-only (' + a.adminUsername + ').'));
     }
 
-    /* (d) In-app request box */
+    /* (d) Voice audio — best free quality, barge-in aware */
+    panel.appendChild(el('h4', null, 'Voice audio'));
+    var audioCfg = audioSettings();
+    var ranked = rankVoices(systemVoices(),
+      { localOnly: audioCfg.localOnly }).slice(0, 8);
+    panel.appendChild(el('div', 'ac-status',
+      ranked.length
+        ? 'Best free voice here: ' + ranked[0].voice.name +
+          ' (ranked from ' + systemVoices().length + ' device voices)'
+        : 'No device voices reported yet — open again after speaking once.'));
+    var voiceSelect = el('select');
+    voiceSelect.setAttribute('aria-label', 'Voice');
+    var autoOpt = el('option', null, 'Auto — highest quality free voice');
+    autoOpt.value = '';
+    voiceSelect.appendChild(autoOpt);
+    ranked.forEach(function (r) {
+      var opt = el('option', null,
+        r.voice.name + ' (' + (r.voice.lang || '?') + ')');
+      opt.value = r.voice.voiceURI || r.voice.name;
+      if (audioCfg.voiceURI === opt.value) opt.selected = true;
+      voiceSelect.appendChild(opt);
+    });
+    voiceSelect.addEventListener('change', function () {
+      setAudioSettings({ voiceURI: voiceSelect.value || null });
+    });
+    panel.appendChild(voiceSelect);
+    var engineRow = el('label', 'ac-note');
+    var engineToggle = el('input');
+    engineToggle.type = 'checkbox';
+    engineToggle.checked = audioCfg.engine === 'hf';
+    engineToggle.addEventListener('change', function () {
+      setAudioSettings({ engine: engineToggle.checked ? 'hf' : 'system' });
+      renderPanel(panel);
+    });
+    engineRow.appendChild(engineToggle);
+    engineRow.appendChild(document.createTextNode(
+      ' Use Hugging Face Kokoro voice (needs your HF token + HF ' +
+      'credits — free HF accounts get none; falls back to device ' +
+      'voice automatically)'));
+    panel.appendChild(engineRow);
+    var localRow = el('label', 'ac-note');
+    var localToggle = el('input');
+    localToggle.type = 'checkbox';
+    localToggle.checked = audioCfg.localOnly;
+    localToggle.addEventListener('change', function () {
+      setAudioSettings({ localOnly: localToggle.checked });
+      renderPanel(panel);
+    });
+    localRow.appendChild(localToggle);
+    localRow.appendChild(document.createTextNode(
+      ' Local voices only (online neural voices send text to ' +
+      'Microsoft/Google)'));
+    panel.appendChild(localRow);
+    panel.appendChild(actionButton('Test voice', true, '', function () {
+      var engine = speakHighQuality(
+        'Hello. This is Autumn, speaking with the best free voice ' +
+        'available on this device. Interrupt me any time.');
+      return { ok: engine !== 'none', engine: engine,
+        message: engine === 'none'
+          ? 'No speech engine reachable in this browser.'
+          : 'Speaking via ' + engine + ' voice.' };
+    }));
+    panel.appendChild(el('p', 'ac-note',
+      'Barge-in: send a prompt while Autumn is typing or speaking. ' +
+      'Stop, a correction, or a question is answered immediately, ' +
+      'then she resumes where she left off; an addition is folded ' +
+      'in and picked up right after.'));
+
+    /* (e) In-app request box */
     panel.appendChild(el('h4', null, 'Request'));
     panel.appendChild(el('p', 'ac-note',
       'Try: grammar allocate <text> · connectors list · ' +
@@ -1552,38 +1948,49 @@
     scroll.scrollTop = scroll.scrollHeight;
     return true;
   }
-  /* Talk-back: spoken reply is the same composed text shown in chat.
-   * Voice mode (mic active) speaks via the app's speak() so voice,
-   * speed and pitch settings apply; otherwise the speaker toggle
-   * governs via autoReadLastResponse(). Fallback: speechSynthesis
-   * when the saved voice setting has autoRead on. */
-  function speakReply(text) {
-    if (!text) return 'none';
+  /* Talk-back: spoken reply is the same composed text shown in chat,
+   * at the best free quality: ranked neural system voices (or opt-in
+   * HF Kokoro) via speakHighQuality, sentence-chunked and
+   * cancellable for barge-in. Legacy app speak()/autoRead remain
+   * fallbacks when no speech engine is reachable. */
+  function speakReply(text, onDone) {
+    if (!text) { if (onDone) onDone(); return 'none'; }
     try {
       var mic = typeof document !== 'undefined' &&
         document.getElementById('mic-btn');
       var micActive = !!(mic && mic.classList &&
         mic.classList.contains('recording'));
-      if (micActive && global && typeof global.speak === 'function') {
-        global.speak(String(text));
-        return 'voice-mode';
-      }
-      if (global && typeof global.autoReadLastResponse === 'function') {
-        global.autoReadLastResponse();
-        return 'auto-read';
-      }
       var saved = {};
       try {
         saved = JSON.parse((global.localStorage &&
           global.localStorage.getItem('autumn_voice')) || '{}');
       } catch (e) { saved = {}; }
+      var wantSpeech = micActive || saved.autoRead ||
+        (global && typeof global.autoReadLastResponse === 'function' &&
+         saved.autoRead !== false && delivery.route === 'ergo');
+      if (wantSpeech) {
+        var engine = speakHighQuality(String(text), { onDone: onDone });
+        if (engine !== 'none') return 'hq-' + engine;
+      }
+      if (micActive && global && typeof global.speak === 'function') {
+        global.speak(String(text));
+        if (onDone) onDone();
+        return 'voice-mode';
+      }
+      if (global && typeof global.autoReadLastResponse === 'function') {
+        global.autoReadLastResponse();
+        if (onDone) onDone();
+        return 'auto-read';
+      }
       if (saved.autoRead && global && global.speechSynthesis &&
           typeof global.SpeechSynthesisUtterance === 'function') {
         global.speechSynthesis.speak(
           new global.SpeechSynthesisUtterance(String(text)));
+        if (onDone) onDone();
         return 'speech-synthesis';
       }
     } catch (e) { /* talk-back never breaks chat */ }
+    if (onDone) onDone();
     return 'none';
   }
   function hasPendingAttachments() {
@@ -1597,11 +2004,71 @@
     } catch (e) { /* ignore */ }
     return false;
   }
+  /* ---- Barge-in delivery manager ----
+   * delivery.phase: idle | thinking | speaking. A prompt arriving
+   * mid-delivery is decided by decideInterruption(): immediate
+   * (stop/correction/question/urgency/command) cancels speech at
+   * the sentence boundary, answers now, then resumes the unsaid
+   * remainder with a bridge; fold (addition/statement/greeting)
+   * queues it as context and processes it right after delivery. */
+  var deliveryGen = 0;
+  function deliveryBusy() {
+    return delivery.phase !== 'idle' || speechQueue.speaking;
+  }
+  function finishDelivery() {
+    delivery.phase = 'idle'; chatBusy = false;
+    if (delivery.resumeText) {
+      var resume = delivery.resumeText; delivery.resumeText = '';
+      var bridged = 'As I was saying — ' + resume;
+      pushChat('autumn', bridged, 'ERGO SHELL64');
+      delivery.phase = 'speaking'; delivery.route = 'ergo';
+      speakReply(bridged, finishDelivery);
+      return;
+    }
+    if (delivery.folded.length) {
+      var folded = delivery.folded.splice(0).join('\n');
+      var input = typeof document !== 'undefined' &&
+        document.getElementById('chat-input');
+      if (input && shouldRouteChat(folded)) {
+        input.value = folded;
+        runErgoChat(input, 'folded-context');
+      } else if (input && global.handleSend &&
+                 global.handleSend.__original) {
+        input.value = folded;
+        global.handleSend.__original();
+      }
+    }
+  }
+  function handleBargeIn(text, source, runPrompt) {
+    var decision = decideInterruption(text, delivery);
+    learnInterruption(text, decision);
+    if (decision.action === 'fold') {
+      delivery.folded.push(text);
+      pushChat('user', text);
+      pushChat('autumn',
+        '◈ Noted — I’ll fold that into this and pick it up right ' +
+        'after I finish.', 'ERGO SHELL64');
+      return decision;
+    }
+    // Immediate: preserve unsaid remainder (or pending reply),
+    // stop speech, answer the interruption first.
+    var remainder = stopSpeaking();
+    if (!remainder && delivery.phase === 'thinking' &&
+        decision.resume) {
+      delivery.pendingResume = true; // reply becomes resume on arrival
+    } else if (remainder && decision.resume) {
+      delivery.resumeText = remainder;
+    }
+    deliveryGen++; // supersede in-flight thinking delivery
+    chatBusy = false; delivery.phase = 'idle';
+    runPrompt();
+    return decision;
+  }
   /* Voice parity: mic STT, system dictation, live-mode bridge and
    * resubmit all call window.handleSend() directly, bypassing the
    * Enter/click intercept. Wrap handleSend itself so every path —
    * typed or spoken — routes through the same operate() socket when
-   * Ergo chat is on; otherwise the original runs untouched. */
+   * Ergo chat is on, and barge-in applies mid-delivery either way. */
   function installHandleSendWrap() {
     if (!global || typeof global.handleSend !== 'function') return false;
     if (global.handleSend.__ergoChatWrap) return true;
@@ -1609,6 +2076,21 @@
     var wrapped = function () {
       var input = typeof document !== 'undefined' &&
         document.getElementById('chat-input');
+      var text = input && input.value ? input.value.trim() : '';
+      if (input && text && !hasPendingAttachments() && deliveryBusy()) {
+        input.value = '';
+        handleBargeIn(text, 'voice-or-programmatic', function () {
+          if (shouldRouteChat(text)) {
+            input.value = text;
+            runErgoChat(input, 'barge-in');
+          } else {
+            input.value = text;
+            original();
+            pollResumeAfterNormal();
+          }
+        });
+        return undefined;
+      }
       if (input && !hasPendingAttachments() &&
           shouldRouteChat(input.value)) {
         runErgoChat(input, 'voice-or-programmatic');
@@ -1621,10 +2103,43 @@
     try { global.handleSend = wrapped; } catch (e) { return false; }
     return global.handleSend === wrapped;
   }
+  /* Normal-chat interruption: no completion hook exists, so watch
+   * for the next Autumn message, then resume the remainder. */
+  function pollResumeAfterNormal() {
+    if (!delivery.resumeText) return;
+    var seen = 0;
+    try { seen = (global.msgs ? global.msgs().length : 0); }
+    catch (e) { seen = 0; }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var grew = false;
+      try {
+        var list = global.msgs ? global.msgs() : [];
+        grew = list.length > seen &&
+          list[list.length - 1].role !== 'user';
+      } catch (e) { grew = false; }
+      if (grew || tries >= 40) {
+        clearInterval(timer);
+        if (delivery.phase === 'idle') finishDelivery();
+      }
+    }, 500);
+  }
   function runErgoChat(input, source) {
     var text = input.value.trim();
-    if (!text || chatBusy) return;
+    if (!text) return;
+    if (chatBusy || deliveryBusy()) {
+      input.value = '';
+      handleBargeIn(text, source, function () {
+        input.value = text;
+        runErgoChat(input, 'barge-in');
+      });
+      return;
+    }
+    var gen = ++deliveryGen;
     chatBusy = true;
+    delivery.phase = 'thinking'; delivery.prompt = text;
+    delivery.route = 'ergo';
     input.value = '';
     pushChat('user', text);
     var scroll = document.getElementById('chat-scroll');
@@ -1638,15 +2153,31 @@
     }
     handleChatPrompt(text, { source: source || 'typed' }).then(function (r) {
       if (typing) typing.remove();
-      pushChat('autumn', (r && r.text) ||
-        ('Ergo lookup failed: ' + ((r && r.message) || 'unknown error')),
-        'ERGO SHELL64');
-      speakReply((r && r.text) || '');
+      var reply = (r && r.text) ||
+        ('Ergo lookup failed: ' + ((r && r.message) || 'unknown error'));
+      if (gen !== deliveryGen) {
+        // Interrupted while thinking: hold this reply as the
+        // remainder to resume after the interruption is answered.
+        if (delivery.pendingResume) {
+          delivery.resumeText = reply;
+          delivery.pendingResume = false;
+        }
+        return;
+      }
+      pushChat('autumn', reply, 'ERGO SHELL64');
+      delivery.replyText = reply;
+      delivery.phase = 'speaking';
+      var spoken = speakReply(reply, function () {
+        if (gen === deliveryGen) finishDelivery();
+      });
+      if (spoken === 'none') finishDelivery();
     }).catch(function (err) {
       if (typing) typing.remove();
+      if (gen !== deliveryGen) return;
       pushChat('autumn', 'Ergo lookup failed: ' +
         String((err && err.message) || err), 'ERGO SHELL64');
-    }).then(function () { chatBusy = false; });
+      finishDelivery();
+    });
   }
   function installChatIntercept() {
     if (typeof document === 'undefined') return false;
@@ -1656,10 +2187,28 @@
     input.__ergoChat = true;
     function maybeIntercept(ev) {
       if (hasPendingAttachments()) return; // attachments: normal path
-      if (!shouldRouteChat(input.value)) return; // normal Autumn chat
+      var text = input.value ? input.value.trim() : '';
+      if (!text) return;
+      if (!shouldRouteChat(text) && !deliveryBusy()) {
+        return; // normal Autumn chat, nothing to interrupt
+      }
       ev.preventDefault();
       ev.stopPropagation();
       if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+      if (deliveryBusy()) {
+        input.value = '';
+        handleBargeIn(text, 'typed', function () {
+          input.value = text;
+          if (shouldRouteChat(text)) {
+            runErgoChat(input, 'barge-in');
+          } else if (global.handleSend &&
+                     global.handleSend.__original) {
+            global.handleSend.__original();
+            pollResumeAfterNormal();
+          }
+        });
+        return;
+      }
       runErgoChat(input, 'typed');
     }
     input.addEventListener('keydown', function (ev) {

@@ -123,7 +123,7 @@ const tick = () => new Promise(r => setTimeout(r, 30));
   const uttered = [];
   global.SpeechSynthesisUtterance = function (t) { this.text = t; };
   global.speechSynthesis = { speak: u => uttered.push(u.text) };
-  assert.strictEqual(conn.speakReply('hello again'), 'speech-synthesis');
+  assert.strictEqual(conn.speakReply('hello again'), 'hq-system');
   assert.deepStrictEqual(uttered, ['hello again']);
   global.localStorage.setItem('autumn_voice',
     JSON.stringify({ autoRead: false }));

@@ -403,3 +403,61 @@ Tests: `node tests/test-grammar-correct.js` (8 tests: spell ranking,
 silent-e/digraph patterns, lexicon/WordNet registration, agreement/
 tense/articles, voice run-ons, operate-with-corrected-query + learned
 correction states, request commands, chat note toggle).
+
+## High-quality audio + barge-in
+
+**Free audio sources (researched 2027-01-01, honest limits).** There
+is no longer a genuinely free, stable, CORS-enabled hosted neural
+TTS API with no key: Hugging Face Inference Providers TTS
+(`POST https://router.huggingface.co/v1/audio/speech`, e.g.
+`hexgrad/Kokoro-82M`, voice `af_heart`) needs a token **plus HF
+credits** — free accounts get no monthly credits, so a free token
+alone returns 402. Unofficial Edge TTS only works directly in Edge
+and is not a licensed API; no-signup TTS sites are unstable and a
+privacy risk for chat text. In-browser neural voices are the real
+free upgrade path later: Kitten TTS Nano (~25 MB, Apache-2.0,
+developer preview) or Kokoro-82M q8 (~92 MB, Apache-2.0, WebGPU
+preferred), downloaded opt-in and cached for offline; Piper works
+but carries fork/GPL/per-voice licensing risk.
+
+**Implemented now.** Default speech ranks the device's
+`speechSynthesis` voices and picks the best free one: Edge
+"Online (Natural)" neural voices first, then Apple
+Premium/Enhanced / Natural / Neural, then Chrome Google voices,
+known-good names (Aria, Jenny, Samantha…) boosted, eSpeak/compact/
+legacy Microsoft David/Zira penalized, language-matched. Replies
+are sentence-chunked (≤180 chars) so long answers do not silently
+stop (Chrome Google voices cut off ~15 s into one utterance).
+CONNECTORS → **Voice audio** shows the best voice found, a picker
+(top ranked voices, Auto = highest quality), a **local voices
+only** privacy toggle (online neural voices send text to
+Microsoft/Google), and a Test voice button. Opt-in **Hugging Face
+Kokoro voice** uses the already-connected HF token (stored only in
+this browser, sent only to `router.huggingface.co`, never
+hardcoded); on 401/402/CORS/network failure it falls back to the
+ranked device voice automatically. Speech recognition config
+(`recognitionConfig()`): explicit lang, interim results, one
+alternative, continuous off with caller restart (Chrome/Edge/
+Safari; no Firefox; Chrome recognition is server-based).
+
+**Barge-in / interruption.** Sending a prompt (typed or voice)
+while Autumn is thinking, typing, or speaking no longer gets
+dropped. She reads it, allocates its grammar/intent, and decides:
+explicit **stop** → speech cancelled, no resume; **correction**
+(wait / actually / that's wrong), **question**, **urgency**, or
+**command** → current speech stops at the sentence boundary, the
+interruption is answered immediately, then the unsaid remainder
+resumes with “As I was saying — …” (a reply interrupted while
+still thinking is held and delivered the same way); **addition**
+(also / by the way / when you're done), greeting, or plain
+statement → folded into context with an acknowledgement and
+processed right after the current delivery. Works for Ergo-routed
+chat and for normal chat while she is speaking (resume polls for
+the next Autumn message, since normal chat has no completion
+hook). Interruptions condense into the native shell64 index like
+any other interaction. Live-mode orb (`handleLiveInput`) still has
+its own reply path and is not barge-in wired yet.
+
+Tests: `node tests/test-audio-bargein.js` (8 tests: voice ranking
++ local-only, chunking, HF TTS 402 fallback, decision cases,
+barge-in resume remainder, fold-in, explicit stop, STT config).
