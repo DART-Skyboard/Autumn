@@ -360,16 +360,14 @@
     pollSharedActivity();
   }
 
+  // Merged scene: Ash Tree lives IN the BRPN node scene permanently.
+  // No separate scene, no toggle button; BRPN orb/shells/presence and
+  // tree nodes coexist, orders execute across both.
   window.reflexMapToggle = function(){
     if (!ensureAttached()) return;
-    active = !active;
-    mindMapGroup.visible = active;
-    // Hide every other top-level scene child while active, restore on exit.
-    window._brpnScene.children.forEach(function(child){
-      if (child === mindMapGroup) return;
-      if (active) { if (child.userData.__rmPrevVisible === undefined) child.userData.__rmPrevVisible = child.visible; child.visible = false; }
-      else if (child.userData.__rmPrevVisible !== undefined) { child.visible = child.userData.__rmPrevVisible; delete child.userData.__rmPrevVisible; }
-    });
+    active = true;
+    mindMapGroup.visible = true;
+    mindMapGroup.scale.setScalar(1.35);
     document.querySelectorAll('#bmh-reflexmap-btn').forEach(function(btn){
       btn.classList.toggle('rm-active', active);
       if (btn.tagName === 'BUTTON') btn.classList.toggle('bmh-active', active);
@@ -520,7 +518,8 @@
 
   window._reflexMapTick = function(){
     updatePulses();
-    updateExecution(); // pulses animate even while the map isn't the active view, so a node that already caught up is ready the instant you switch to it
+    updateExecution();
+    if (window.AutumnSDFOrb) window.AutumnSDFOrb.tick(performance.now()); // pulses animate even while the map isn't the active view, so a node that already caught up is ready the instant you switch to it
     // TF-web-139: direct correction -- a one-time hide at toggle time was
     // losing to _pollAshNodes, which unconditionally does
     // bar.classList.add('show') on its own ~30s timer regardless of
@@ -539,3 +538,6 @@
     }
   };
 })();
+
+  // Merged scene auto-on.
+  setTimeout(function(){ try{ window.reflexMapToggle(); }catch(e){} }, 1200);
