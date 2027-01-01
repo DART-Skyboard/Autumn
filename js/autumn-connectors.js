@@ -852,7 +852,7 @@
    * native shell64 learned states and Ergo lookup material; web
    * disambiguation must never answer them. Definitions only when
    * asked what something means; factual questions research. */
-  function classifyIntent(prompt) {
+  function classifyIntentInner(prompt) {
     var text = String(prompt || '').trim();
     var lc = text.toLowerCase();
     var form = null;
@@ -886,6 +886,86 @@
       return { kind: 'factual' };
     }
     return { kind: 'conversation' };
+  }
+  // Explicit source requests ("use the Hugging Face connector…",
+  // "check your journal", "search the web") are instructions, not
+  // topics: they select where research looks first.
+  function explicitSource(prompt) {
+    var lc = String(prompt || '').toLowerCase();
+    if (/\b(hugging ?face|ergo|connector)\b/.test(lc)) return 'ergo';
+    if (/\b(journal|your memory|remember)\b/.test(lc)) return 'journal';
+    if (/\b(shell64|native index|your index)\b/.test(lc)) return 'native';
+    if (/\b(web|internet|online|search|look (it )?up)\b/.test(lc)) {
+      return 'web';
+    }
+    if (/\b(reference|library|libraries|grammar)\b/.test(lc)) {
+      return 'static';
+    }
+    return null;
+  }
+  function classifyIntent(prompt) {
+    var intent = classifyIntentInner(prompt);
+    intent.explicitSource = explicitSource(prompt);
+    if (intent.kind === 'factual') {
+      var m = String(prompt || '').match(
+        /^\s*who\s+(wrote|authored|composed|painted|created|invented|discovered|founded|directed)\s+(.+?)[.?!]*\s*$/i);
+      if (m) {
+        intent.factualForm = 'creator';
+        intent.verb = m[1].toLowerCase();
+        intent.subject = m[2].trim();
+      }
+    }
+    return intent;
+  }
+  /* Optimal-source routing: choose the best reference for the kind
+   * of request, in order, and research only where it can help.
+   * Static libraries (grammar/core facts) and her own journal/native
+   * index answer what she already knows; the Ergo HF connector is
+   * consulted when connected or explicitly requested; the web is
+   * for factual/definition research, never creative/greeting. */
+  function sourcePlan(intent, prompt) {
+    intent = intent || classifyIntent(prompt || '');
+    var plan;
+    switch (intent.kind) {
+      case 'creative':
+        plan = ['static', 'journal', 'native', 'ergo']; break;
+      case 'definition':
+        plan = ['static', 'web', 'native']; break;
+      case 'factual':
+        plan = ['static', 'web', 'native', 'journal', 'ergo']; break;
+      case 'followup':
+        plan = ['journal', 'native', 'static']; break;
+      default:
+        plan = ['journal', 'native', 'static', 'ergo'];
+    }
+    if (intent.explicitSource) {
+      plan = [intent.explicitSource].concat(plan.filter(function (s) {
+        return s !== intent.explicitSource;
+      }));
+      // An explicit connector request consults it even for creative
+      // work; an explicit web request may research a creative topic.
+      if (intent.explicitSource === 'web' &&
+          plan.indexOf('web') === -1) plan.push('web');
+    }
+    return plan;
+  }
+  // Research query shaped for the question actually asked, so
+  // "Who wrote Romeo and Juliet?" searches the work's author, not
+  // the film adaptation.
+  function researchQuery(prompt, intent) {
+    intent = intent || classifyIntent(prompt || '');
+    if (intent.kind === 'definition' && intent.term) {
+      return intent.term + ' definition';
+    }
+    if (intent.factualForm === 'creator' && intent.subject) {
+      return intent.subject + ' ' +
+        (intent.verb === 'directed' ? 'director' : 'author written by');
+    }
+    var q = String(prompt || '')
+      .replace(/^\s*(please\s+)?(what|why|how|when|where|who|which|can|could|do|does|is|are|explain|describe|tell me about)\b/i, '')
+      .replace(/\b(use|using)\s+(the\s+)?(hugging ?face\s+)?(connector|ergo)\b/gi, '')
+      .replace(/[?!.]+$/g, '').trim();
+    return q || String(prompt || '').trim();
   }
   function correctionNoteWorthShowing(ctx) {
     var c = ctx && ctx.correction;
@@ -943,12 +1023,34 @@
     return Math.abs(h);
   }
   var lastCreative = null;
-  function rememberCreative(intent, text) {
+  function rememberCreative(intent, text, meta) {
     lastCreative = { form: intent.form, topic: intent.topic || null,
       bedtime: !!intent.bedtime, text: text,
+      hero: (meta && meta.hero) || null,
+      gift: (meta && meta.gift) || null,
+      place: (meta && meta.place) || null,
       ts: Date.now() };
     writeJson('autumn.lastCreative.v1', lastCreative);
     return lastCreative;
+  }
+  // Recap/continue derive from the ACTUAL last story text (stored
+  // metadata first, text parse for older stored stories) — never a
+  // canonical template hero.
+  function creativeParts(last) {
+    var text = String((last && last.text) || '');
+    var hero = last && last.hero;
+    var gift = last && last.gift;
+    if (!hero) {
+      var hm = text.match(/there lived\s+(.+?)\./i) ||
+        text.match(/Once upon a time[^.]*?,\s*(.+?)\s+(?:carried|walked|lived)\b/i);
+      if (hm) hero = hm[1].trim();
+    }
+    if (!gift) {
+      var gm = text.match(/carried\s+(.+?)\s+from door to door/i) ||
+        text.match(/carried\s+(.+?)[.,]/i);
+      if (gm) gift = gm[1].trim();
+    }
+    return { hero: hero || null, gift: gift || null, text: text };
   }
   function recallCreative() {
     if (lastCreative) return lastCreative;
@@ -961,21 +1063,45 @@
     var lc = String(ctx.prompt || '').toLowerCase();
     if (/continue|keep going|and then|what happened next/.test(lc)) {
       if (last) {
-        return 'And so, a little later, the light they had shared ' +
-          'came back to them — every door they had visited glowed ' +
+        var cp = creativeParts(last);
+        var who = cp.hero ? ('the ' +
+          cp.hero.replace(/^(a|an|the)\s+/i, '')) : 'they';
+        if (cp.gift && /key/i.test(cp.gift)) {
+          return 'And so, a little later, every kind door ' + who +
+            ' had opened stood ajar with lamplight, and nobody ' +
+            'had to knock in the dark alone. That is where the ' +
+            'story rests for tonight.';
+        }
+        if (cp.gift && /seed/i.test(cp.gift)) {
+          return 'And so, a little later, green shoots rose where ' +
+            who + ' had walked, and the whole valley smelled of ' +
+            'morning. That is where the story rests for tonight.';
+        }
+        return 'And so, a little later, the light ' + who +
+          ' had shared came back — every door visited glowed ' +
           'softly in return, and nobody had to carry the dark ' +
           'alone. That is where the story rests for tonight.';
       }
       return 'I do not have a story going yet. Shall I start one?';
     }
     if (last) {
-      var about = last.topic ? ('about ' + last.topic)
-        : (last.bedtime ? 'about a little blue panther named Coral ' +
-           'sharing warm starlight through a quiet valley, so ' +
-           'everyone could sleep'
-          : 'about sharing light, because light grows when you ' +
-            'share it');
-      return 'The ' + (last.form || 'story') + ' was ' + about + '.';
+      var parts = creativeParts(last);
+      var formName = last.form && /bedtime/.test(last.form)
+        ? last.form
+        : ((last.bedtime ? 'bedtime ' : '') + (last.form || 'story'));
+      if (parts.hero) {
+        var about = 'about ' + parts.hero +
+          (parts.gift ? ', who carried ' + parts.gift +
+             ' from door to door and shared it wherever the ' +
+             'dark felt too heavy' : '') +
+          (last.bedtime ? ', so everyone could sleep' : '');
+        return 'The ' + formName + ' was ' + about + '.';
+      }
+      if (last.topic) {
+        return 'The ' + formName + ' was about ' + last.topic + '.';
+      }
+      var first = parts.text.split(/(?<=[.!?])\s+/)[0] || '';
+      return 'The ' + formName + ' began: ' + first;
     }
     return 'We have not started a story yet in this conversation. ' +
       'Would you like me to tell one?';
@@ -1009,9 +1135,13 @@
       'used, and we will work out its meaning together.';
   }
   function composeCreative(ctx, intent) {
-    var text = composeCreativeInner(ctx, intent);
-    rememberCreative(intent, text);
-    return text;
+    var built = composeCreativeInner(ctx, intent);
+    if (built && typeof built === 'object') {
+      rememberCreative(intent, built.text, built.meta);
+      return built.text;
+    }
+    rememberCreative(intent, built);
+    return built;
   }
   function composeCreativeInner(ctx, intent) {
     var seed = creativeSeed(ctx, intent);
@@ -1041,35 +1171,158 @@
     }
     // Story / tale / fable / chapter / script: grammatical narrative
     // built on the requested topic (or her own world by default).
-    var hero = topic ? ('a small keeper of ' + topic)
-      : pick(['a little blue panther named Coral',
-              'a small lantern keeper',
-              'a young gardener of the ash tree']);
+    // Hero, gift, action and moral are one coherent bundle — a key
+    // unlocks doors, starlight is shared, seeds are planted; slots
+    // never mix semantics.
+    var bundles = [
+      { hero: 'a little blue panther named Coral',
+        gift: 'a pocketful of warm starlight',
+        act: 'leaving a little of it wherever the dark felt too heavy',
+        question: 'Why do you give it away? You will have none ' +
+          'left for yourself.',
+        moral: 'Light is the one thing that grows when you share it.',
+        end: 'everyone drifted off to sleep under a sky full of ' +
+          'borrowed light' },
+      { hero: 'a small lantern keeper',
+        gift: 'a lantern whose flame never shrank',
+        act: 'lighting each dark doorstep she passed',
+        question: 'Why do you stop at every door? Your flame ' +
+          'will surely go out.',
+        moral: 'A flame shared is not a flame halved — it is a ' +
+          'second lamp lit.',
+        end: 'every window in the valley glowed, and everyone ' +
+          'slept without fear of the dark' },
+      { hero: 'a young gardener of the ash tree',
+        gift: 'a pouch of silver seeds',
+        act: 'planting one wherever the ground felt bare',
+        question: 'Why do you bury your treasure? You will have ' +
+          'none left for yourself.',
+        moral: 'A seed kept is only a seed. A seed given becomes ' +
+          'a garden.',
+        end: 'the valley dreamed in green, and morning found ' +
+          'sprouts at every door' }
+    ];
+    var bundle = bundles[seed % bundles.length];
+    var hero = topic ? ('a small keeper of ' + topic) : bundle.hero;
     var place = intent.bedtime
       ? pick(['a quiet valley where the river hummed',
               'a hillside under a kind, low moon'])
       : pick(['a meadow at the edge of the maze',
               'a village where every path remembered its walker']);
-    var gift = pick(['a pocketful of warm starlight',
-                     'a key that opened only kind doors',
-                     'a song that made heavy things light']);
     var lines = [];
     lines.push('Once upon a time, in ' + place + ', there lived ' +
       hero + '.');
     lines.push('Every evening, ' + (topic ? 'the keeper' : 'she') +
-      ' carried ' + gift + ' from door to door, ' +
-      'leaving a little of it wherever the dark felt too heavy.');
-    lines.push('One night the wind asked, \u201cWhy do you give it ' +
-      'away? You will have none left for yourself.\u201d');
+      ' carried ' + bundle.gift + ' from door to door, ' +
+      bundle.act + '.');
+    lines.push('One night the wind asked, \u201c' + bundle.question +
+      '\u201d');
     lines.push('\u201cThat is the secret,\u201d came the answer. ' +
-      '\u201cLight is the one thing that grows when you share it.\u201d');
+      '\u201c' + bundle.moral + '\u201d');
     lines.push(intent.bedtime
       ? 'So the valley settled, the river slowed its song, and ' +
-        'everyone drifted off to sleep under a sky full of ' +
-        'borrowed light. The end.'
+        bundle.end + '. The end.'
       : 'And from that day on, no one in the valley was ever ' +
         'quite alone in the dark again. The end.');
-    return lines.join(' ');
+    return { text: lines.join(' '),
+             meta: { hero: hero, gift: bundle.gift, place: place } };
+  }
+  // Static reference library: settled core facts answered directly,
+  // before any web extract gets a chance to recite an adaptation.
+  var CORE_CREATORS = {
+    'romeo and juliet': 'William Shakespeare',
+    'hamlet': 'William Shakespeare',
+    'macbeth': 'William Shakespeare',
+    'pride and prejudice': 'Jane Austen',
+    'moby dick': 'Herman Melville',
+    'the odyssey': 'Homer',
+    'the iliad': 'Homer',
+    'alice in wonderland': 'Lewis Carroll',
+    'alice\u2019s adventures in wonderland': 'Lewis Carroll',
+    'the great gatsby': 'F. Scott Fitzgerald',
+    'to kill a mockingbird': 'Harper Lee',
+    '1984': 'George Orwell',
+    'nineteen eighty four': 'George Orwell'
+  };
+  function creatorVerbPhrase(verb) {
+    return { wrote: 'wrote', authored: 'wrote', composed: 'composed',
+      painted: 'painted', created: 'created', invented: 'invented',
+      discovered: 'discovered', founded: 'founded',
+      directed: 'directed' }[verb] || 'created';
+  }
+  // Direct conversational factual answer: short answer first,
+  // extracted from the best research sentence. Film/adaptation and
+  // disambiguation extracts never answer a creator question.
+  function composeFactual(ctx, intent, web) {
+    var prompt = String(ctx.prompt || '');
+    var candidates = [];
+    if (web) {
+      [web.extract, web.abstract,
+       web.wiki && web.wiki.extract,
+       web.ddg && (web.ddg.answer || web.ddg.abstract)]
+        .forEach(function (t) {
+          if (t && candidates.indexOf(String(t)) === -1) {
+            candidates.push(String(t));
+          }
+        });
+    }
+    var badExtract = /may refer to:|disambiguation/i;
+    if (intent.factualForm === 'creator' && intent.subject) {
+      var subject = intent.subject.replace(/^(the)\s+/i, function (m) {
+        return m;
+      }).trim();
+      var key = subject.toLowerCase()
+        .replace(/^(the)\s+/, function (m, p1, off, s) {
+          return CORE_CREATORS[s] ? '' : m;
+        }).replace(/[^a-z0-9\u2019 ]+/g, ' ')
+        .replace(/\s+/g, ' ').trim();
+      var core = CORE_CREATORS[key] ||
+        CORE_CREATORS['the ' + key] || null;
+      if (core) {
+        return core + ' ' + creatorVerbPhrase(intent.verb) + ' ' +
+          subject + '.';
+      }
+      var name = null;
+      candidates.forEach(function (text) {
+        if (name || badExtract.test(text)) return;
+        if (intent.verb !== 'directed' &&
+            /\b(film|movie|adaptation|directed by|stars)\b/i
+              .test(text.slice(0, 220))) return;
+        var m = text.match(
+          /\b(?:written|authored|composed|painted|created|invented|discovered|founded|directed)\s+by\s+([A-Z][A-Za-z.\u2019-]+(?:\s+[A-Z][A-Za-z.\u2019-]+){0,3})/) ||
+          text.match(/\b(?:a|an|the)\s+[^.]{0,60}?\bby\s+([A-Z][A-Za-z.\u2019-]+(?:\s+[A-Z][A-Za-z.\u2019-]+){0,3})/);
+        if (m) name = m[1].replace(/\s+(in|during|between)$/i, '');
+      });
+      if (name) {
+        return name + ' ' + creatorVerbPhrase(intent.verb) + ' ' +
+          subject + '.';
+      }
+    }
+    // General factual: best-scoring sentence, short and direct.
+    var qWords = prompt.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')
+      .split(/\s+/).filter(function (w) {
+        return w.length >= 3 && ['what', 'when', 'where', 'which',
+          'does', 'about', 'tell', 'the', 'and', 'for', 'are',
+          'was', 'were', 'how', 'who', 'why'].indexOf(w) === -1;
+      });
+    var best = null, bestScore = 0;
+    candidates.forEach(function (text) {
+      if (badExtract.test(text)) return;
+      String(text).split(/(?<=[.!?])\s+/).forEach(function (s) {
+        s = s.trim();
+        if (s.length < 15 || s.length > 320) return;
+        var score = 0, ls = s.toLowerCase();
+        qWords.forEach(function (w) {
+          if (ls.indexOf(w) !== -1) score += 2;
+        });
+        if (/\b(film|movie|adaptation|stylized as)\b/.test(ls) &&
+            !/\b(film|movie)\b/i.test(prompt)) score -= 6;
+        if (/^(it|this|that)\b/.test(ls)) score -= 1;
+        if (score > bestScore) { bestScore = score; best = s; }
+      });
+    });
+    if (best && bestScore > 0) return best;
+    return null;
   }
   function composeErgoReply(ctx) {
     ctx = ctx || {};
@@ -1101,12 +1354,9 @@
         ? 'Hello. I am doing well. Talking with you is the best part of ' +
           'my day. How are you?'
         : 'Hello. I am here \u2014 shall we work the maze?');
-    } else if ((intent.kind === 'factual' ||
-                intent.kind === 'definition') &&
-               web && webText && !disambiguation) {
-      var extract = String(web.extract || web.abstract || '').trim();
-      if (extract.length > 600) extract = extract.slice(0, 600) + '\u2026';
-      lines.push(extract);
+    } else if (intent.kind === 'factual' &&
+               composeFactual(ctx, intent, web)) {
+      lines.push(composeFactual(ctx, intent, web));
     } else if (/\?\s*$/.test(prompt) ||
         /^(what|why|how|when|where|who|can|could|do|does|is|are)\b/i
           .test(prompt)) {
@@ -1213,43 +1463,85 @@
       '.s64c states.');
     return lines.join('\n');
   }
-  /* Research breadth: every connected resource in-app, in parallel —
-   * Ergo shell64 index (Hugging Face), native seed+learned index, and
-   * web (the app's own fetchWiki/fetchDDG). Each degrades to absent
-   * offline/guest; the reply cites what was actually used. */
+  /* Optimal-source research: follow sourcePlan() for the intent.
+   * Static grammar/core facts are already in compose; here journal,
+   * native index, Ergo HF connector and web are consulted only
+   * where the plan says they help. An explicit connector request
+   * actually consults Ergo (public connect + manifest for guests;
+   * decoded lookup for admin) instead of merely naming it. */
+  function journalResearch(prompt) {
+    try {
+      var j = global && global.AutumnJournal;
+      if (!j || typeof j.status !== 'function') return null;
+      var st = j.status();
+      if (!st || !(st.entries || st.states || st.promoted)) return null;
+      return { type: 'journal', payload: {
+        entries: st.entries || 0,
+        states: st.states || st.promoted || 0 } };
+    } catch (e) { return null; }
+  }
+  function ergoResearch(allocation, bounds, explicit) {
+    if (ergoStatus().connected || explicit) {
+      return converseErgo(allocation, bounds).then(function (r) {
+        if (r && r.ok) return { type: 'ergo', payload: r };
+        // Guest/non-admin: model bytes stay admin-only, but the
+        // connector is still genuinely consulted — public connect
+        // fetches the live manifest/shard index from Hugging Face.
+        if (explicit) {
+          return connectErgo().then(function (c) {
+            return c && c.ok
+              ? { type: 'ergo', payload: { result: {
+                  entries: [], manifest: c.result,
+                  consulted: 'public-manifest' } } }
+              : null;
+          }, function () { return null; });
+        }
+        return null;
+      }, function () { return null; });
+    }
+    return Promise.resolve(null);
+  }
   function researchAll(allocation, bounds, options) {
     options = options || {};
-    var jobs = [];
-    if (ergoStatus().connected) jobs.push(
-      converseErgo(allocation, bounds).then(function (r) {
-      return (r && r.ok) ? { type: 'ergo', payload: r } : null;
-      }, function () { return null; }));
-    var learn = global && global.Shell64Learn;
-    if (options.native !== false && learn &&
-        typeof learn.queryNative === 'function') {
-      jobs.push(Promise.resolve().then(function () {
-        var q = learn.queryNative(allocation, options);
-        return q && q.totalHits ? { type: 'native', payload: q } : null;
-      }).catch(function () { return null; }));
-    }
     var intent = options.intent ||
       classifyIntent(options.prompt || '');
-    if (intent.kind === 'definition' && intent.term &&
-        !options.webQuery) {
-      options = Object.assign({}, options,
-        { webQuery: intent.term + ' definition' });
-    }
-    if (options.web !== false &&
-        (intent.kind === 'factual' || intent.kind === 'definition') &&
-        learn && typeof learn.webResearch === 'function' &&
-        (options.fetchWiki || options.fetchDDG ||
-         (global && (global.fetchWiki || global.fetchDDG)))) {
-      jobs.push(Promise.resolve()
-        .then(function () { return learn.webResearch(allocation, options); })
-        .catch(function () { return null; }));
-    }
+    var plan = sourcePlan(intent, options.prompt || '');
+    var jobs = [];
+    var learn = global && global.Shell64Learn;
+    plan.forEach(function (source) {
+      if (source === 'ergo' && options.ergo !== false) {
+        jobs.push(ergoResearch(allocation, bounds,
+          intent.explicitSource === 'ergo'));
+      } else if (source === 'native' && options.native !== false &&
+          learn && typeof learn.queryNative === 'function') {
+        jobs.push(Promise.resolve().then(function () {
+          var q = learn.queryNative(allocation, options);
+          return q && q.totalHits
+            ? { type: 'native', payload: q } : null;
+        }).catch(function () { return null; }));
+      } else if (source === 'journal') {
+        jobs.push(Promise.resolve(
+          journalResearch(options.prompt || '')));
+      } else if (source === 'web' && options.web !== false &&
+          learn && typeof learn.webResearch === 'function' &&
+          (options.fetchWiki || options.fetchDDG ||
+           (global && (global.fetchWiki || global.fetchDDG)))) {
+        var webOptions = Object.assign({}, options, {
+          webQuery: options.webQuery ||
+            researchQuery(options.prompt || '', intent) });
+        jobs.push(Promise.resolve()
+          .then(function () {
+            return learn.webResearch(allocation, webOptions);
+          })
+          .catch(function () { return null; }));
+      }
+      // 'static' needs no fetch: grammar reference + core facts
+      // are local libraries used by compose.
+    });
     return Promise.all(jobs).then(function (items) {
-      return items.filter(Boolean);
+      var found = items.filter(Boolean);
+      found.plan = plan;
+      return found;
     });
   }
   function handleChatPrompt(text, options) {
@@ -1759,6 +2051,10 @@
     shouldRouteChat: shouldRouteChat,
     composeErgoReply: composeErgoReply,
     classifyIntent: classifyIntent,
+    sourcePlan: sourcePlan,
+    researchQuery: researchQuery,
+    composeFactual: composeFactual,
+    creativeParts: creativeParts,
     composeCreative: composeCreative,
     composeDebugDetails: composeDebugDetails,
     debugDetailsEnabled: debugDetailsEnabled,

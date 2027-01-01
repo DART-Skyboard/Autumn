@@ -39,9 +39,72 @@ setTimeout(()=>{
   const story=c.composeErgoReply({prompt:'Tell me a bedtime story'});
   assert(story.split(/\s+/).length<120,'short conversational story');
   const about=c.composeErgoReply({prompt:'What was the story about?'});
-  assert(/Coral|starlight/.test(about)&&!/Once upon/.test(about),about);
+  // Recap derives from the actual story hero/gift, never canonical.
+  const hero=(story.match(/there lived (.+?)\./)||[])[1];
+  assert(hero&&about.includes(hero)&&!/Once upon|bedtime bedtime/.test(about),about);
+  assert(!/key/.test(story)||!/leaving a little of it/.test(story),story);
   const def=c.composeErgoReply({prompt:'What does tell mean?',
     research:[{type:'web',payload:{extract:'Tell may refer to: a book'}}]});
   assert(/means to say/.test(def),def);
   console.log('ok - context follow-up + definition + short story');
 },50);
+
+// --- recap mismatch / slot semantics / factual / source routing ---
+setTimeout(()=>{
+  // Old stored story (no metadata): lantern keeper + key.
+  store.set('autumn.lastCreative.v1',JSON.stringify({form:'bedtime story',
+    bedtime:true,text:'Once upon a time, in a hillside, there lived a '+
+    'small lantern keeper. Every evening, she carried a key that '+
+    'opened only kind doors from door to door.'}));
+  delete require.cache[require.resolve('../js/autumn-connectors.js')];
+  const c2=require('../js/autumn-connectors.js');
+  const recap=c2.composeErgoReply({prompt:'What was the story about?'});
+  assert(/lantern keeper/.test(recap)&&/key that opened only kind doors/.test(recap)
+    &&!/Coral|starlight/.test(recap),recap);
+  const cont=c2.composeErgoReply({prompt:'Continue'});
+  assert(/kind door/.test(cont)&&/lantern keeper/.test(cont),cont);
+  ok('recap/continue derive from actual story text');
+  // Factual creator: film extract rejected, direct answer first.
+  const film={type:'web',payload:{extract:"William Shakespeare's Romeo & "+
+    'Juliet is a 1996 romantic crime film directed by Baz Luhrmann. '+
+    'It stars Leonardo DiCaprio and Claire Danes.'}};
+  const who=c2.composeErgoReply({prompt:'Who wrote Romeo and Juliet?',
+    research:[film]});
+  assert.strictEqual(who,'William Shakespeare wrote Romeo and Juliet.');
+  const dune=c2.composeFactual({prompt:'Who wrote Dune?'},
+    c2.classifyIntent('Who wrote Dune?'),
+    {extract:'Dune is a 2021 epic science fiction film directed by '+
+     'Denis Villeneuve.'});
+  assert.strictEqual(dune,null);
+  const lhod=c2.composeFactual({prompt:'Who wrote The Left Hand of Darkness?'},
+    c2.classifyIntent('Who wrote The Left Hand of Darkness?'),
+    {extract:'The Left Hand of Darkness is a science fiction novel by '+
+     'Ursula K. Le Guin, published in 1969.'});
+  assert(/Ursula K\. Le Guin wrote/.test(lhod),lhod);
+  ok('factual creator direct answer, film/disambiguation rejected');
+  // Optimal-source routing plans.
+  assert.deepStrictEqual(
+    c2.sourcePlan(c2.classifyIntent('Use the Hugging Face connector and tell me a story')),
+    ['ergo','static','journal','native']);
+  assert(!c2.sourcePlan(c2.classifyIntent('Tell me a story')).includes('web'));
+  assert.strictEqual(c2.sourcePlan(c2.classifyIntent('Who wrote Romeo and Juliet?'))[1],'web');
+  assert.strictEqual(c2.researchQuery('Who wrote Romeo and Juliet?',
+    c2.classifyIntent('Who wrote Romeo and Juliet?')),
+    'Romeo and Juliet author written by');
+  ok('optimal-source routing + research query shaping');
+  console.log('ok - recap/factual/source-routing regressions');
+},120);
+// Explicit connector request actually consults Ergo (guest public
+// manifest fetch), not just names it.
+setTimeout(()=>{
+  const fetched=[];
+  global.fetch=url=>{fetched.push(url);return Promise.resolve({ok:true,
+    json:()=>Promise.resolve({shards:[{path:'shell64/model-00001.s64c'}]})})};
+  const q='Use the Hugging Face connector and tell me a story';
+  c.researchAll({tokens:[],sentences:[],characters:[]},{},
+    {prompt:q,intent:c.classifyIntent(q)}).then(r=>{
+      assert(fetched.some(u=>/huggingface\.co/.test(u)),fetched.join());
+      assert(r.some(x=>x.type==='ergo'),JSON.stringify(r.map(x=>x.type)));
+      console.log('ok - explicit HF connector consulted internally');
+    });
+},220);
