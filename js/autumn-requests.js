@@ -47,6 +47,14 @@
       description: 'Check <text> against the grammar reference (check/validate, else allocate).' },
     { command: 'shell64 status', access: 'guest',
       description: 'Report seeded Native Shell64 (Ash Tree) chunks, if loaded.' },
+    { command: 'shell64 learn status', access: 'guest',
+      description: 'Native shell64 socket learning status: learned chunks/states, sources, consent.' },
+    { command: 'shell64 learn sync', access: 'admin',
+      description: 'ADMIN-ONLY. Sync learned shell64 chunks to private leatr-ash (ashtree/shell64-native/learned/).' },
+    { command: 'shell64 learn assemble', access: 'admin',
+      description: 'ADMIN-ONLY. Assemble seed + learned chunks into the native shell64 index.' },
+    { command: 'shell64 operate <text>', access: 'guest',
+      description: 'Socket operator: allocate <text>, research via connectors (Ergo admin-gated), respond, learn.' },
     { command: 'shell64 build', access: 'admin',
       description: 'ADMIN-ONLY. Build a shell64-native manifest from the seeded chunks.' },
     { command: 'shell64 assemble', access: 'admin',
@@ -275,6 +283,50 @@
 
     if (lower === 'shell64 status') {
       return ok('shell64.status', nativeStatus());
+    }
+
+    if (lower === 'shell64 learn status' || lower === 'shell64 learn') {
+      var learn0 = global && global.Shell64Learn;
+      if (!learn0 || typeof learn0.status !== 'function') {
+        return fail('shell64.learn.status', 'shell64-learn-unavailable',
+          'Shell64Learn is not loaded (load js/shell64-learn.js).');
+      }
+      return settle('shell64.learn.status', learn0.status());
+    }
+
+    if (lower === 'shell64 learn sync' ||
+        lower === 'shell64 learn assemble') {
+      var lAction = lower === 'shell64 learn sync'
+        ? 'shell64.learn.sync' : 'shell64.learn.assemble';
+      if (!isAdmin()) return adminOnly(lAction);
+      var learn1 = global && global.Shell64Learn;
+      if (!learn1) {
+        return fail(lAction, 'shell64-learn-unavailable',
+          'Shell64Learn is not loaded (load js/shell64-learn.js).');
+      }
+      if (lAction === 'shell64.learn.sync') {
+        return settle(lAction, learn1.syncToGitHub());
+      }
+      try {
+        var seedChunks = seed() ? seed().chunks : [];
+        var learnedIndex = learn1.assembleWithSeed(seedChunks);
+        return ok(lAction, { index: learnedIndex,
+                             counts: learnedIndex.counts,
+                             learned: learn1.status() });
+      } catch (err) {
+        return fail(lAction, 'shell64-error',
+          String((err && err.message) || err));
+      }
+    }
+
+    m = raw.match(/^shell64\s+operate\s+([\s\S]+)$/i);
+    if (m) {
+      var learn2 = global && global.Shell64Learn;
+      if (!learn2 || typeof learn2.operate !== 'function') {
+        return fail('shell64.operate', 'shell64-learn-unavailable',
+          'Shell64Learn is not loaded (load js/shell64-learn.js).');
+      }
+      return settle('shell64.operate', learn2.operate(m[1].trim()));
     }
 
     if (lower === 'shell64 build' || lower === 'shell64 assemble') {

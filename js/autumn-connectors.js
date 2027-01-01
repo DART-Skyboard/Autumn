@@ -411,9 +411,14 @@
     var states = s.chunks.reduce(function (n, c) {
       return n + ((c && c.entries && c.entries.length) || 0);
     }, 0);
+    var learn = (global && global.Shell64Learn &&
+                 typeof global.Shell64Learn.status === 'function')
+      ? global.Shell64Learn.status() : null;
     return {
       id: 'shell64-native', name: 'Native Shell64 (Ash Tree)',
       seeded: true, chunks: s.chunks.length, states: states,
+      learned: learn,
+      learnedStates: learn ? learn.learnedStates : 0,
       chunkIds: s.chunks.map(function (c) { return c && c.id; }),
       status: s.chunks.length + ' seeded chunk(s), ' + states + ' state(s)'
     };
@@ -632,12 +637,33 @@
     var native = nativeStatus();
     panel.appendChild(el('h4', null, 'Native Shell64 (Ash Tree)'));
     panel.appendChild(el('div', 'ac-status', 'Seeded chunks: ' + native.status));
+    panel.appendChild(el('div', 'ac-status',
+      'Learned (socket): ' + (native.learned
+        ? native.learned.learnedStates + ' state(s) in ' +
+          native.learned.learnedChunks + ' chunk(s)' +
+          (native.learned.contentEnabled ? ', content learning ON'
+                                         : ', structural only')
+        : 'learning module not loaded')));
     panel.appendChild(el('p', 'ac-note',
       'Build/assemble shell64 chunks locally from the seeded grammar, ' +
       'punctuation and sequence chunks.'));
     panel.appendChild(actionButton('Build (admin)', a.isAdmin,
       'Admin-only: building shell64 is restricted to ' + a.adminUsername,
       function () { return nativeAction('build'); }));
+    panel.appendChild(actionButton('Learn sync (admin)', a.isAdmin,
+      'Admin-only: syncing learned shell64 is restricted to ' + a.adminUsername,
+      function () {
+        var req = global && global.AutumnRequests;
+        return req ? req.request('shell64 learn sync')
+          : { ok: false, message: 'AutumnRequests not loaded' };
+      }));
+    panel.appendChild(actionButton('Learn assemble (admin)', a.isAdmin,
+      'Admin-only: assembling shell64 is restricted to ' + a.adminUsername,
+      function () {
+        var req = global && global.AutumnRequests;
+        return req ? req.request('shell64 learn assemble')
+          : { ok: false, message: 'AutumnRequests not loaded' };
+      }));
     panel.appendChild(actionButton('Assemble (admin)', a.isAdmin,
       'Admin-only: assembling shell64 is restricted to ' + a.adminUsername,
       function () { return nativeAction('assemble'); }));

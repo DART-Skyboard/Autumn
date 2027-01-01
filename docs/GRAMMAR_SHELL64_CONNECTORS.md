@@ -8,12 +8,13 @@ shell64 files; Ergo is one connector, not the core.
 ```html
 <script src="js/autumn-grammar-reference.js"></script>
 <script src="js/shell64-native.js"></script>
+<script src="js/shell64-learn.js"></script>
 <script src="js/autumn-requests.js"></script>
 <script src="js/shell64-decoder.js"></script>
 <script src="js/autumn-connectors.js"></script>
 ```
 
-All five are self-mounting classic scripts with off-switches
+All six are self-mounting classic scripts with off-switches
 (`window.AUTUMN_GRAMMAR_REFERENCE=false`, `window.AUTUMN_CONNECTORS=false`).
 The grammar reference attaches to `AutumnGrammarEngine.grammarReference` when
 the engine appears and can fill missing keys in the existing
@@ -23,8 +24,7 @@ overwriting existing values. Core grammar allocation is fully local/static:
 name, role, tool, shell), token (type, POS, grammatical role), sentence
 (type, terminator, subject/predicate/object), punctuation roles, order, and
 grammar intent/tense — including voice-transcript input with fillers and no
-punctuation. (`index.html` itself is not yet wired with these five tags;
-that edit is pending user go-ahead on the flagged checkout.)
+punctuation. (`index.html` is wired with these tags on main, merge `2ec1cb8`.)
 
 ## Connector menu
 
@@ -190,7 +190,7 @@ above silently resolves these; they are pending alignment items.
 `AutumnRequests.request(text)` and the connector panel request box accept:
 `help`, `connectors list`, `grammar allocate <text>`, `grammar check <text>`,
 `shell64 status`, `connector ergo status`, `connector ergo connect`
-(signed-in), `connector transmute`. Admin-only (GitHub admin account,
+(signed-in), `connector transmute`, `shell64 learn status`, `shell64 operate <text>`. Admin-only (GitHub admin account,
 `window.AUTUMN_ADMIN_USERNAME`, default `dartsolarpunk`): `shell64 build`,
 `shell64 assemble`, `connector ergo inspect`, model-file handling. The gate
 is UI/request-level, not server-side enforcement.
@@ -203,3 +203,59 @@ Tool Radian parse/format round-trip, worked example, sign validation,
 field mean, 63 checkpoints, condensation), and
 `node tests/test-shell64-decoder.js` (13 tests, above), no dependencies.
 All three suites pass.
+
+## Native learning loop — the shell64 socket (`js/shell64-learn.js`)
+
+shell64 is the socket between the neural network (Ash Tree Reflex) and
+the index file, and a bay storing that index: the LLM by Tool Radian
+rules, built from everything learned and stored in the native index
+just like a weight file — except the states are variables and degrees.
+It is both the tool that creates its own index method of indexing a
+file by Tool Radian rules, and the operator that allocates data,
+researches/analyzes via connectors and libraries, and posts back to
+the requester. The learning loop closes both halves:
+
+- **Operator:** `Shell64Learn.operate(prompt, opts)` allocates the
+  prompt (grammar reference), researches via connectors (Ergo converse,
+  admin-gated, degrading gracefully) or injected research callbacks,
+  responds via an injected composer, then feeds allocation + research
+  + response back into the index. Hooks also wrap
+  `AutumnConnectors.converseErgo/inspectErgoHeader/connectErgo/
+  buildNative/assembleNative` and `AutumnRequests.request`, and any app
+  surface can post `window.dispatchEvent(new CustomEvent(
+  'shell64:interaction', {detail: {type, payload}}))`.
+- **Socket intake adapters** — all sources condense through the same
+  Tool Radian pipeline (`learnSource({type, payload})`,
+  `registerAdapter(type, fn)` to extend): `prompt`, `connector`/`ergo`,
+  `research`/`web`, `document`/`book`/`library` (text), `media`/`image`/
+  `audio`/`video` (metadata + transcript/caption where the app supports
+  it; raw media bytes never enter the index), and `game`/`server`/
+  `sensory`/`robotic` structured events.
+- **Indexing:** interactions condense into learned chunks
+  (`chunk-learned-<kind>-NNNN`, kinds grammar/lexicon/rule/state),
+  separate from and never mutating seed chunks or CORE_COGNITION.
+  Dedupe is by entry key; repeats merge by count-weighted truncated
+  mean angle (exact accumulator in `value.learn`), field entries
+  dedupe by exact members, and observations matching a seed key merge
+  against the seed angle without touching the seed. Learned chunks are
+  checksummed/manifest-listed and assemble with the seed into the
+  large native file (`shell64 learn assemble`).
+- **Consent/persistence:** structural condensed states only by default
+  (hashes, counts, grammar structure — no raw prompt/response text),
+  matching the SigmaAnalytics posture. Raw-text condensation requires
+  explicit opt-in (`window.AUTUMN_SHELL64_LEARN_CONTENT = true` or
+  admin `setContentEnabled(true)`); learning off via
+  `window.AUTUMN_SHELL64_LEARN = false`. Accumulation is local
+  (localStorage `autumn.shell64.learned.v1:<user|guest>`); general
+  users' learning stays local. Admin-only `shell64 learn sync` pushes
+  learned chunks + manifest to private `DART-Skyboard/leatr-ash` under
+  `ashtree/shell64-native/learned/` via the signed-in GitHub account.
+- **Requests/panel:** `shell64 learn status` (guest), admin
+  `shell64 learn sync`, `shell64 learn assemble`, `shell64 operate
+  <text>`; the Native Shell64 connector panel shows learned state
+  count and admin Learn sync/assemble buttons.
+
+Tests: `node tests/test-shell64-learn.js` (10 tests: condensation,
+dedupe/mean update, seed immutability + assemble, Ergo learning,
+adapters, consent, persistence, operate cycle, admin gating + stubbed
+sync, request routes).
