@@ -1,0 +1,75 @@
+/* Autumn Admin Console — themed glass, draggable, viewport-safe. */
+.aut-admcon{
+  position:fixed;z-index:9850;
+  left:50%;top:72px;transform:translateX(-50%);
+  width:min(560px,calc(100dvw - 16px));
+  max-height:calc(100dvh - 96px);
+  display:flex;flex-direction:column;gap:8px;
+  padding:10px 12px 12px;box-sizing:border-box;
+  border-radius:16px;
+  background:linear-gradient(rgba(6,24,36,.62),rgba(6,24,36,.62)),
+    var(--aut-ui-surface-fill,
+      linear-gradient(160deg,rgba(0,255,204,.18),rgba(10,60,80,.48) 55%,rgba(255,140,60,.20)));
+  backdrop-filter:blur(var(--aut-ui-blur,18px)) saturate(1.25);
+  -webkit-backdrop-filter:blur(var(--aut-ui-blur,18px)) saturate(1.25);
+  color:var(--aut-ui-ink,var(--text,#eaf7ff));
+  border:1px solid var(--aut-ui-border-soft,var(--border,rgba(0,255,204,.28)));
+  box-shadow:0 22px 60px rgba(0,0,0,.45),
+    0 0 28px var(--aut-ui-glow-b,rgba(0,255,204,.12));
+  font-family:var(--font-d,Orbitron,sans-serif);
+}
+.aut-admcon[hidden]{display:none}
+.aut-admcon-hdr{
+  display:flex;align-items:center;gap:8px;
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+  min-width:0;
+}
+.aut-admcon-hdr.dragging{cursor:grabbing}
+.aut-admcon-grip{opacity:.55;flex-shrink:0}
+.aut-admcon-title{
+  flex:1;min-width:0;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;
+  font-size:13px;letter-spacing:2px;color:rgba(255,190,110,.95);
+}
+.aut-admcon-btn{
+  flex-shrink:0;min-height:36px;padding:6px 12px;border-radius:999px;
+  background:rgba(0,255,204,.08);color:inherit;cursor:pointer;
+  border:1px solid var(--aut-ui-border-soft,rgba(0,255,204,.3));
+  font-family:inherit;font-size:11px;letter-spacing:1px;
+}
+.aut-admcon-btn:hover{background:rgba(0,255,204,.16)}
+.aut-admcon-close{color:rgba(255,150,150,.95)}
+.aut-admcon-status,.aut-admcon-log{
+  margin:0;padding:10px 12px;border-radius:12px;
+  background:rgba(2,10,18,.45);
+  border:1px solid rgba(0,255,204,.14);
+  font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:12px;line-height:1.55;
+  white-space:pre-wrap;word-break:break-word;
+  overflow-y:auto;min-height:0;
+}
+.aut-admcon-status{flex-shrink:0;max-height:30dvh}
+.aut-admcon-log{flex:1;min-height:120px}
+.aut-admcon-quick{display:flex;flex-wrap:wrap;gap:6px;flex-shrink:0}
+.aut-admcon-chip{
+  min-height:32px;padding:4px 10px;border-radius:999px;cursor:pointer;
+  background:rgba(255,179,71,.08);color:rgba(255,205,140,.95);
+  border:1px solid rgba(255,179,71,.3);
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;
+}
+.aut-admcon-chip:hover{background:rgba(255,179,71,.18)}
+.aut-admcon-form{display:flex;gap:8px;flex-shrink:0;min-width:0}
+.aut-admcon-input{
+  flex:1 1 0;min-width:0;min-height:44px;padding:8px 14px;
+  border-radius:999px;box-sizing:border-box;
+  background:rgba(2,10,18,.5);color:inherit;
+  border:1px solid var(--aut-ui-border-soft,rgba(0,255,204,.3));
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;
+  outline:none;
+}
+.aut-admcon-input:focus{border-color:rgba(0,255,204,.6)}
+.aut-admcon-run{min-height:44px}
+@media (max-width:560px){
+  .aut-admcon{top:56px;max-height:calc(100dvh - 72px)}
+  .aut-admcon-status{max-height:24dvh}
+}

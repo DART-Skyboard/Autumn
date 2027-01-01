@@ -52,6 +52,7 @@
     'aut-minimal-toggle': 'scene',    /* this layout toggle */
     'hdr-key-btn': 'data',            /* KEYS */
     'autumn-connectors-btn': 'data',  /* CONNECTORS */
+    'autumn-admin-console-btn': 'data', /* ADMIN CONSOLE (admin only) */
     'hdr-gh-login': 'data',           /* LOGIN */
     'hdr-gh-user': 'data'             /* GitHub account */
   };
@@ -60,7 +61,8 @@
     'FROST': 'theming',
     'TOOLS': 'tools', 'IDE': 'tools', 'NATE': 'tools',
     'DRAFT & DRIP': 'tools', 'WORLD STUDIO': 'tools',
-    'KEYS': 'data', 'CONNECTORS': 'data', 'EXPORT': 'data',
+    'KEYS': 'data', 'CONNECTORS': 'data', 'ADMIN CONSOLE': 'data',
+    'EXPORT': 'data',
     'IMPORT': 'data', 'LOGIN': 'data',
     'POLICY': 'help', 'HELP': 'help'
   };

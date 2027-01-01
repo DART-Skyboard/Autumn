@@ -3010,6 +3010,7 @@ select.ash-ctrl-input{cursor:pointer}
 <link rel="stylesheet" href="css/autumn-latex.css">
 <link rel="stylesheet" href="css/autumn-responsive.css">
 <link rel="stylesheet" href="css/autumn-side-tabs.css">
+<link rel="stylesheet" href="css/autumn-admin-console.css">
 <script src="js/desktop-layout.js"></script>
 <script src="https://raw.githubusercontent.com/DART-Skyboard/leatr-ash/main/wordnet/wordnet-loader.js"></script>
 
@@ -24147,6 +24148,7 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
       + '<div role="menuitem" style="'+_item+'"'+_hov+' onclick="window._ghShowDataSharing()">◈ USER DATA SHARING</div>'
       + '<a role="menuitem" href="https://leatr.xyz/autumn-privacy.html" target="_blank" rel="noopener" style="'+_item+'color:inherit;text-decoration:none"'+_hov+'>⬡ PRIVACY POLICY ↗</a>'
       + (_isAdmin ? _hr
+        + '<div role="menuitem" style="'+_item+'color:rgba(255,190,110,.95);font-weight:700"'+_hov+' onclick="var m=document.getElementById(\'gh-user-menu\');if(m)m.remove();window._autOpenAdminConsole&&window._autOpenAdminConsole()">⚙ ADMIN CONSOLE</div>'
         + '<div role="menuitem" style="'+_item+'color:rgba(255,190,110,.95)"'+_hov+' onclick="window._autToggleAdminFlag()">'+(window._autAdminEnabled&&window._autAdminEnabled()?'⚙ DISABLE ADMIN':'⚙ ENABLE ADMIN')+'</div>'
         + '<div role="menuitem" style="'+_item+'"'+_hov+' onclick="window._sysBrdOpenAdmin()">⚡ SYSTEM MESSAGE</div>' : '')
       + _hr
@@ -29037,5 +29039,6 @@ console.info('[MantisRadar] Controller ready. URL:', MR_URL);
 <script src="js/autumn-latex.js" defer></script>
 <script src="js/autumn-side-tabs.js" defer></script>
 <script src="js/autumn-journal.js" defer></script>
+<script src="js/autumn-admin-console.js" defer></script>
 </body>
 </html>
