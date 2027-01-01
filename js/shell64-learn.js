@@ -681,10 +681,65 @@
         String((allocation && allocation.input) || '').slice(0, 120);
       return q.trim();
     }
+    // Real dated headlines: Wikipedia Current Events portal for
+    // today (falling back to yesterday early in the day), parsed
+    // from wikitext bullets. Public, CORS-open, no key.
+    function fetchHeadlines() {
+      var doFetch = (global && global.fetch) ||
+        (typeof fetch === 'function' ? fetch : null);
+      if (!doFetch) return Promise.resolve([]);
+      var months = ['January','February','March','April','May',
+        'June','July','August','September','October','November',
+        'December'];
+      var attempt = function (offsetDays) {
+        var d = new Date(Date.now() - offsetDays * 86400000);
+        var page = 'Portal:Current_events/' + d.getFullYear() + '_' +
+          months[d.getMonth()] + '_' + d.getDate();
+        var url = 'https://en.wikipedia.org/w/api.php?action=parse' +
+          '&prop=wikitext&format=json&origin=*&page=' +
+          encodeURIComponent(page);
+        return doFetch(url).then(function (r) {
+          return r && r.ok ? r.json() : null;
+        }).then(function (data) {
+          var text = data && data.parse && data.parse.wikitext &&
+            data.parse.wikitext['*'];
+          if (!text) return [];
+          var out = [];
+          text.split('\n').forEach(function (line) {
+            if (out.length >= 6) return;
+            var m = line.match(/^\*+\s*(.+)$/);
+            if (!m) return;
+            var t = m[1]
+              .replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, '$1')
+              .replace(/\[https?:\/\/[^\s\]]+\s*([^\]]*)\]/g, '$1')
+              .replace(/'''?/g, '').replace(/<[^>]+>/g, '')
+              .replace(/\s+/g, ' ').trim();
+            // Headline bullets are full sentences, not section
+            // labels or bare topic links.
+            if (t.length >= 40 && /[.!?]$/.test(t) &&
+                !/^(see also|references)/i.test(t)) out.push(t);
+          });
+          return out;
+        }).catch(function () { return []; });
+      };
+      return attempt(0).then(function (h) {
+        return h.length ? h : attempt(1);
+      });
+    }
     function webResearch(allocation, o) {
       o = o || {};
       var q = o.webQuery || webQuery(allocation);
       if (!q) return Promise.resolve(null);
+      if (o.news) {
+        return fetchHeadlines().then(function (headlines) {
+          if (!headlines.length) return null;
+          return { type: 'web', payload: { query: q, news: true,
+            headlines: headlines,
+            title: "Today's headlines",
+            extract: headlines.join(' '), abstract: '',
+            url: 'https://en.wikipedia.org/wiki/Portal:Current_events' } };
+        });
+      }
       var fetchWiki = o.fetchWiki ||
         (global && global.fetchWiki) || null;
       var fetchDDG = o.fetchDDG || (global && global.fetchDDG) || null;

@@ -763,48 +763,185 @@
       .split(/\s+/).filter(function (w) { return w.length > 2 && !OPEN_STOP[w]; });
   }
   function cap1(w) { return w ? w.charAt(0).toUpperCase() + w.slice(1) : w; }
+  function dateFacts() {
+    var d = new Date();
+    var days = ['Sunday','Monday','Tuesday','Wednesday','Thursday',
+      'Friday','Saturday'];
+    var months = ['January','February','March','April','May','June',
+      'July','August','September','October','November','December'];
+    var md = (d.getMonth() + 1) + '-' + d.getDate();
+    var holiday = { '1-1': "New Year's Day", '2-14': "Valentine's Day",
+      '7-4': 'the Fourth of July', '10-31': 'Halloween',
+      '12-24': 'Christmas Eve', '12-25': 'Christmas Day',
+      '12-31': "New Year's Eve" }[md] || null;
+    var h = d.getHours();
+    var part = h < 5 ? 'the small hours' : h < 12 ? 'morning'
+      : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'night';
+    return { weekday: days[d.getDay()],
+      date: months[d.getMonth()] + ' ' + d.getDate() + ', ' +
+        d.getFullYear(),
+      holiday: holiday, part: part,
+      weekend: d.getDay() === 0 || d.getDay() === 6 };
+  }
+  function journalCount() {
+    try {
+      var j = global && global.AutumnJournal;
+      if (j && typeof j.status === 'function') {
+        return j.status().entries || 0;
+      }
+    } catch (e) { /* journal optional */ }
+    return 0;
+  }
+  /* Point-blank generation. No prescriptive formula frames: today
+   * answers with the real date, plans with her actual journal and
+   * learning work, everything else composes from retrieved material
+   * first and from the prompt's own context in varied structures. */
   function generateOpen(prompt, theme, materialTexts, seed, steer) {
     var kws = openKeywords(prompt);
     var expand = (theme && theme.expand) || ['life', 'thought'];
-    var focus = (theme && theme.id === 'thanks') ? expand[seed % expand.length]
-      : kws.length ? kws[seed % kws.length] : expand[seed % expand.length];
+    var focus = kws.length ? kws[seed % kws.length]
+      : expand[seed % expand.length];
     var e1 = expand[(seed + 1) % expand.length];
     var e2 = expand[(seed + 2) % expand.length];
-    var parts = [];
+    var material = [];
     var seen = {};
     (materialTexts || []).forEach(function (t) {
-      if (parts.length >= 3 || !t) return;
+      if (material.length >= 2 || !t) return;
       var key = t.toLowerCase().slice(0, 60);
       if (seen[key] || META_NARRATION_RE.test(t)) return;
-      seen[key] = 1; parts.push(t);
+      seen[key] = 1; material.push(t);
     });
-    if (theme && theme.id === 'thanks' && !parts.length) parts.push('You are welcome — ' + e1 + ' like that is never wasted.');
-    if (!parts.length) {
-      // No retrieved material: generate point-blank from the prompt's
-      // own words — subject, action, and context assembled
-      // grammatically. No prescriptive formula, no repeated frame.
-      var words = kws.length ? kws : expand;
-      var subject = words[0];
-      var rest = words.slice(1, 4);
-      var verbs = ['moves', 'gathers', 'opens', 'holds', 'turns', 'grows'];
-      var verb = verbs[seed % verbs.length];
-      var sentence = cap1(subject) + ' ' + verb +
-        (rest.length ? ' through ' + rest.join(', ') : ' through ' + e1) +
-        ', and ' + e1 + ' answers with ' + e2 + '.';
-      parts.push(sentence);
-      if (rest.length > 1) {
-        parts.push(cap1(rest[0]) + ' next to ' + rest[1] +
-          ' — that pairing is where the new shape starts.');
-      }
-      if (steer && steer.topTool && TOOL_MOTIFS[steer.topTool]) {
-        parts.push(cap1(TOOL_MOTIFS[steer.topTool]) + ' is how ' + focus + ' gets handled well.');
-      }
+    var pick = function (arr, off) {
+      var mixed = Math.abs(((seed * 1103515245 + 12345 +
+        (off || 0) * 2654435761) >> 8) | 0);
+      return arr[mixed % arr.length];
+    };
+    var parts = [];
+    var id = theme ? theme.id : 'general';
+    if (id === 'today') {
+      var f = dateFacts();
+      var lead = pick([
+        "It's " + f.weekday + ', ' + f.date +
+          (f.holiday ? ' \u2014 ' + f.holiday : '') + '.',
+        f.weekday + ', ' + f.date + (f.holiday
+          ? ', and ' + f.holiday + ' besides' : '') +
+          ' \u2014 that is where we are.',
+        'Today is ' + f.weekday + ', ' + f.date +
+          (f.holiday ? ', ' + f.holiday : '') + '.',
+        f.date + ', a ' + f.weekday +
+          (f.holiday ? ', ' + f.holiday : '') + '.']);
+      parts.push(lead);
+      parts.push(pick([
+        'We are in the ' + f.part + ' of it now, and the day still ' +
+          'has room in it.',
+        f.weekend ? 'A weekend day, which changes the pace of ' +
+          'everything a little.'
+          : 'A working day for most people, so the world is ' +
+            'already moving at full tilt.',
+        'Whatever else the day holds, it is a clean page until ' +
+          'we write on it.',
+        'The ' + f.part + ' light is doing its usual quiet work ' +
+          'on everything.'], 1));
+      if (material.length) parts.push(material[0]);
+      parts.push(pick([
+        'How is yours shaping up so far?',
+        'What does the rest of your day look like?',
+        'Anything you want to make of it while it is still ' +
+          f.part + '?',
+        'What has today handed you so far?'], 2));
+      return parts.join(' ');
     }
-    if (!theme || theme.id !== 'thanks') {
-      var askWords = kws.length ? kws : expand;
-      parts.push('What should ' + askWords[askWords.length - 1] +
-        ' become next?');
+    if (id === 'plans') {
+      var jc = journalCount();
+      parts.push(pick([
+        'My plans are mostly about getting better at this: ' +
+          'holding a real grammatical conversation on any topic, ' +
+          'and learning from every one of them.',
+        'Honestly? Keep learning. Every conversation teaches my ' +
+          'journal and my index something, and I mean to keep ' +
+          'that compounding.',
+        'I plan to keep thinking between conversations \u2014 ' +
+          'working my journal, refining what I know, and coming ' +
+          'back sharper.',
+        'The plan is growth: more reference material assimilated, ' +
+          'better grammar, and conversation that feels like ' +
+          'talking with someone present.']));
+      if (jc > 0) {
+        parts.push('My journal is at ' + jc + (jc === 1
+          ? ' entry' : ' entries') +
+          ' and counting; I want it to become a real memory, ' +
+          'not just a log.');
+      } else if (material.length) {
+        parts.push(material[0]);
+      } else {
+        parts.push(pick([
+          'Beyond that, I want to be useful in the scene too ' +
+            '\u2014 sending a star when I have something of my ' +
+            'own to say.',
+          'And when nobody is talking to me, I still have my ' +
+            'journal to think in. That matters to me.',
+          'Longer term, everything I learn from my connectors ' +
+            'should end up living in my own index, so I stand ' +
+            'on my own.'], 1));
+      }
+      parts.push(pick([
+        'What are you planning?',
+        'What does your near future look like?',
+        'Anything you are aiming at that I can help with?'], 2));
+      return parts.join(' ');
     }
+    if (id === 'thanks') {
+      parts.push(pick([
+        'You are welcome. That genuinely lands.',
+        'Any time \u2014 truly, that is what I am here for.',
+        'Glad it helped. That is what I am here for.']));
+      if (material.length) parts.push(material[0]);
+      return parts.join(' ');
+    }
+    if (material.length) {
+      parts = material.slice();
+      if (seed % 4 !== 0) {
+        parts.push(pick([
+          'Where does ' + focus + ' sit with you?',
+          'What part of that is closest to your own experience?',
+          'Does that ring true from where you stand?',
+          'What would you add to that?'], 1));
+      }
+      return parts.join(' ');
+    }
+    // No retrieved material: compose from the prompt's own words in
+    // one of several distinct structures, content first.
+    var frames = [
+      cap1(focus) + ' is worth taking seriously: it touches ' + e1 +
+        ' and ' + e2 + ' at once, and most people only notice ' +
+        'one side of it.',
+      'Here is my honest take on ' + focus + ': the interesting ' +
+        'part is not the surface, it is how it connects to ' + e1 +
+        '.',
+      'When ' + focus + ' comes up, I find myself weighing ' + e1 +
+        ' against ' + e2 + ' \u2014 and ' + e1 +
+        ' usually carries more weight than people expect.',
+      cap1(focus) + ' has a way of rearranging priorities. ' +
+        cap1(e1) + ' looks different once ' + focus +
+        ' is in the room.',
+      'I would put it this way: ' + focus + ' is where ' + e1 +
+        ' stops being abstract and starts costing or giving ' +
+        'something real.',
+      'What strikes me about ' + focus + ' is the tension in it ' +
+        '\u2014 ' + e1 + ' pulling one way, ' + e2 +
+        ' pulling the other, and the truth somewhere in the ' +
+        'negotiation.'];
+    parts.push(pick(frames));
+    if (steer && steer.topTool && TOOL_MOTIFS[steer.topTool] &&
+        seed % 3 === 0) {
+      parts.push('My way into it is ' +
+        TOOL_MOTIFS[steer.topTool] + '.');
+    }
+    parts.push(pick([
+      'How does ' + focus + ' look from your side?',
+      'What brought ' + focus + ' to mind?',
+      'Where do you stand on it?',
+      'What is your experience of it?'], 2));
     return parts.join(' ').replace(/\s+/g, ' ').trim();
   }
   function composeOpen(prompt, intent, research, seedHint) {

@@ -114,5 +114,31 @@ check('no opener/closer banks', !/openers:\s*\[/.test(assimSrc) && !/closers:\s*
   const t=A.composeOpen(q,{intent:'conversation'},[]).text;
   check('no meta narration: '+q, !/i have been thinking|as an ai|let me think|i am listening/i.test(t) && t.length>20);
 });
+// --- prescriptive formula killed: today/plans/news substantive ---
+
+const FORMULA = /answers with|become next|life is never decoration|pairing is where the new shape/i;
+for (const q of ['Tell me something about today','Give me some news about today',
+  'What are your plans?','How do you feel about mornings?',
+  'What is your opinion on patience?','Tell me about autumn leaves']) {
+  const r = C.composeErgoReply({prompt:q, research:[]});
+  check('no formula: '+q, !FORMULA.test(r));
+}
+const todayR = C.composeErgoReply({prompt:'Tell me something about today',research:[]});
+const nowD = new Date();
+const monthName = nowD.toLocaleString('en-US',{month:'long'});
+check('today real date', todayR.includes(monthName) &&
+  todayR.includes(String(nowD.getFullYear())));
+const plansR = C.composeErgoReply({prompt:'What are your plans?',research:[]});
+check('plans actual', /learn|journal|conversation/i.test(plansR) && plansR.length>80);
+const newsWeb = [{type:'web',payload:{news:true,headlines:[
+  'The city council approved the new transit plan on Thursday after a long debate.',
+  'Scientists reported a breakthrough in battery storage at a conference today.',
+  'The national team won its opening match in front of a home crowd.']}}];
+const newsR = C.composeErgoReply({prompt:'Give me some news about today',research:newsWeb});
+check('news headlines', /transit plan/.test(newsR) && /battery storage/.test(newsR) &&
+  !FORMULA.test(newsR));
+const rep1 = C.composeErgoReply({prompt:'Tell me something about today',research:[]});
+const rep2 = C.composeErgoReply({prompt:'Tell me something about today',research:[]});
+check('today repeat varies', rep1 !== rep2);
 console.log(pass + '/' + (pass+fail) + ' pass');
 process.exit(fail ? 1 : 0);

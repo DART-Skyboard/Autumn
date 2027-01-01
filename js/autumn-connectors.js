@@ -1663,6 +1663,22 @@
     }
     return null;
   }
+  function composeNews(ctx, web) {
+    var headlines = (web && web.headlines) || [];
+    if (!headlines.length) return null;
+    var d = new Date();
+    var days = ['Sunday','Monday','Tuesday','Wednesday','Thursday',
+      'Friday','Saturday'];
+    var months = ['January','February','March','April','May','June',
+      'July','August','September','October','November','December'];
+    var dateStr = days[d.getDay()] + ', ' + months[d.getMonth()] +
+      ' ' + d.getDate() + ', ' + d.getFullYear();
+    var top = headlines.slice(0, 4);
+    var lines = ['Here is what is happening today, ' + dateStr + ':'];
+    top.forEach(function (h) { lines.push('\u2022 ' + h); });
+    lines.push('Want me to dig into any of those?');
+    return lines.join('\n');
+  }
   function composeErgoReply(ctx) {
     ctx = ctx || {};
     var details = composeDebugDetails(ctx);
@@ -1711,6 +1727,16 @@
     }
     // Personal/open (and plain conversation) composes OPEN first:
     // assimilated title/entity material must never win over it.
+    if (intent.news) {
+      var newsText = composeNews(ctx, web);
+      if (newsText) {
+        lines.push(newsText);
+        if (ctx.debug === true || debugDetailsEnabled()) {
+          lines.push('', details);
+        }
+        return stripLogLogic(lines.join('\n'));
+      }
+    }
     var openedFirst = null;
     if (intent.open || intent.kind === 'conversation') {
       try {
@@ -2125,9 +2151,10 @@
           journalResearch(options.prompt || '')));
       } else if (source === 'web' && options.web !== false &&
           learn && typeof learn.webResearch === 'function' &&
-          (options.fetchWiki || options.fetchDDG ||
+          (intent.news || options.fetchWiki || options.fetchDDG ||
            (global && (global.fetchWiki || global.fetchDDG)))) {
         var webOptions = Object.assign({}, options, {
+          news: !!intent.news,
           webQuery: options.webQuery ||
             researchQuery(options.prompt || '', intent) });
         jobs.push(Promise.resolve()
