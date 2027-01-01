@@ -20,5 +20,12 @@ ok(html.includes('✕ CANCEL') && html.includes('↺ SUBMIT'), 'edit cancel/subm
 ok(html.includes("querySelector('.msg-edit-btns'); if(eb) eb.remove()"), 'edit controls removed on cancel');
 ok(html.includes('.msg-edit-send') && html.includes('.msg-edit-cancel'), 'edit button CSS retained');
 
+ok(html.includes("addEventListener('contextmenu'"), 'right-click opens menu');
+ok(html.includes('pressTimer=setTimeout') && html.includes('},500)'), 'long-press 500ms opens menu');
+for (const label of ['Reply','Resend','Edit','Copy','Select text','Delete'])
+  ok(html.includes("'"+label+"'") || html.includes('>'+label+'<'), 'menu item '+label);
+ok(html.includes("'> '+l"), 'reply quotes into composer');
+ok(html.includes("act==='delete'"), 'delete removes message');
+ok(html.includes('selectNodeContents'), 'select text selects range');
 console.log(`msg-actions: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
