@@ -872,6 +872,19 @@
     if (rank != null && rank < e.rank) e.rank = rank;
   }
   COMMON_WORDS.forEach(function (w, i) { lexAdd(w, null, i); });
+  // Code terms are real words: never let spell correction corrupt
+  // them (loop -> look broke Python questions live).
+  var CODE_TERMS = ('loop loops looping python javascript typescript java rust golang kotlin swift ' +
+    'function functions variable variables iterable iterables indentation syntax compile compiler ' +
+    'runtime debugging refactor algorithm algorithms boolean integer integers string strings array arrays ' +
+    'dictionary dictionaries tuple tuples lambda recursion recursive asynchronous callback callbacks ' +
+    'parameter parameters argument arguments return returns import imports module modules class classes ' +
+    'object objects method methods property properties constructor interface interfaces enum enums ' +
+    'namespace namespaces pointer pointers dereference regex queryset middleware backend frontend ' +
+    'api apis json html css sql git github repository repositories branch branches commit commits ' +
+    'deploy deployment server servers client clients database databases query queries schema schemas ' +
+    'index indexes indexing cache caches token tokens authentication authorization encryption').split(/\s+/);
+  CODE_TERMS.forEach(function (w) { lexAdd(w, 'noun', 300); });
   Object.keys(CLOSED_CLASS).forEach(function (k) {
     CLOSED_CLASS[k].forEach(function (w) { lexAdd(w, k, 10); });
   });
@@ -1340,6 +1353,10 @@
       if (tok.punct || tok.number) return;
       var w = tok.lower;
       if (isKnownWord(w)) return;
+      // Code context: identifiers/constructs are not misspellings.
+      if (CODE_TERMS.indexOf(w) !== -1) return;
+      if (/\b(python|javascript|typescript|code|coding|programming|function|loop|variable|syntax|compile|debug)\b/i.test(work) &&
+          /^[a-z][a-z0-9_]*$/.test(w)) return;
       var sentenceStart = i === 0 ||
         (words[i - 1] && words[i - 1].punct &&
          /[.!?]/.test(words[i - 1].text));

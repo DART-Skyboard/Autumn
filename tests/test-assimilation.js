@@ -43,6 +43,21 @@ for(const q of ['What was the story about?','What was that about?','Recap']){
   const r=c.composeErgoReply({prompt:q});
   assert(!/do not know|look it up|not started/i.test(r),q+' => '+r);
 } ok('recap reliable: '+c.composeErgoReply({prompt:'What was that about?'}));
+
+// axolotls: conversational synthesis, no truncated Wikipedia recital
+const axo=c.composeErgoReply({prompt:'Tell me about axolotls',research:[{type:'web',payload:{extract:'The axolotl (/ˈæksəlɒtəl/; Ambystoma mexicanum) is a paedomorphic salamander closely related to the tiger salamander. The species was originally found in several lakes underlying what is now Mexico City, such as Lake Xochimilco and Lake Chalco, and'}}]});
+assert(/axolotl is a paedomorphic salamander/i.test(axo)&&!/Ambystoma|æks|and\s*$|\.\.\./.test(axo.trim()),axo);ok('axolotls synthesized, no truncation: '+axo);
+// Python for loop: grammar must not corrupt code terms; coderef answer
+const gram=require('../js/autumn-grammar-reference.js');
+assert.strictEqual(gram.correct('How do I write a for loop in Python?').corrected,'How do I write a for loop in Python?');
+ok('grammar preserves loop/python');
+const py=c.composeErgoReply({prompt:'How do I write a for loop in Python?'});
+assert(/for letter in "cat":/.test(py)&&/print\(letter\)/.test(py)&&/iterable/.test(py)&&!/look/.test(py),py);
+ok('python for loop from coderef sample with example');
+const fn=c.composeErgoReply({prompt:'How do I write a function in Python?'});
+assert(/def square\(n\):/.test(fn),fn);ok('python function example');
+// Egypt splice smoothing
+assert(/old truth of the place\. (Egypt|The pyramids|Egyptian)/.test(eg),eg);ok('egypt fact splice smoothed');
 // dynamic sync: shipped index + condense new refs
 let condensed=0;global.Shell64Learn={learnSource:()=>{condensed++;return{added:1}}};
 global.AutumnJournal={observe:()=>{}};

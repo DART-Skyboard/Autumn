@@ -48,7 +48,12 @@
       .match(/[^.!?]+[.!?]+/g) || [];
   }
   function cleanSentence(s) {
-    return String(s || '').replace(/\[[^\]]*\]/g, '')
+    return String(s || '')
+      .replace(/\[[^\]]*\]/g, '')
+      // Parentheticals carry pronunciation/taxonomy recital, not
+      // conversation: "The axolotl (/.../; Ambystoma mexicanum) is..."
+      .replace(/\s*\([^)]{0,120}\)/g, '')
+      .replace(/\s+([,.;:!?])/g, '$1')
       .replace(/\s+/g, ' ').trim();
   }
   // Reject recital-grade material: disambiguation, adaptations,
@@ -58,6 +63,10 @@
     if (s.length < 25 || s.length > 320) return false;
     if (/may refer to:|disambiguation|stylized as|romantic crime film|directed, produced|stars .* in the title roles/i.test(s)) return false;
     if (/^(see also|references|external links)\b/i.test(s)) return false;
+    // Truncated extract fragments ("...and", "...") never compose.
+    if (/(\.\.\.|\u2026)\s*$/.test(s)) return false;
+    if (/\b(and|or|but|the|a|an|of|to|in|with|for|that|which)\s*[.!?]?$/i.test(s)) return false;
+    if (/\b(also known as|commonly known as)\b/i.test(s) && s.length > 200) return false;
     var lc = s.toLowerCase();
     return keys.some(function (k) { return lc.indexOf(k) !== -1; });
   }
@@ -229,6 +238,11 @@
     var pack = packFor(keys);
     var items = [], seen = {};
     function add(text, source, weight) {
+      // Salvage a truncated extract tail by closing the last
+      // complete clause instead of reciting "...and".
+      text = String(text || '')
+        .replace(/,\s+(and|or|but)\s*$/, '.')
+        .replace(/\s+(and|or|but)\s*$/, '.');
       sentences(text).forEach(function (raw) {
         var s = cleanSentence(raw);
         var norm = s.toLowerCase();
@@ -313,6 +327,97 @@
     return arr[Math.abs(seed) % arr.length];
   }
 
+
+  /* Code questions retrieve from the code tree / coderef samples
+   * (library index) and answer with a worked example, never a
+   * generic function fragment. */
+  var CODE_EXAMPLES = {
+    python: {
+      'for loop': { prose: 'A for loop walks over the items of something iterable, one at a time, binding each item to the loop variable in turn',
+        code: 'for letter in "cat":\n    print(letter)' },
+      'while loop': { prose: 'A while loop repeats its indented block for as long as its condition stays true, so something inside must eventually make the condition false',
+        code: 'count = 0\nwhile count < 3:\n    print(count)\n    count += 1' },
+      'function': { prose: 'A function is defined with def, a name, parentheses for its parameters, and a colon; return sends a value back to the caller',
+        code: 'def square(n):\n    return n * n\n\nresult = square(4)' },
+      'if': { prose: 'An if/else chooses one branch based on a condition, elif adds more conditions, and indentation marks each branch body',
+        code: 'if age > 5:\n    print("in school")\nelif age == 5:\n    print("starting school")\nelse:\n    print("too young")' },
+      'list': { prose: 'A list is an ordered, changeable collection in square brackets, read by zero-based index',
+        code: 'fruits = ["pear", "fig", "plum"]\nfruits[0] = "apple"' },
+      'dict': { prose: 'A dict maps keys to values in curly braces, and a value is looked up by its key',
+        code: 'ages = {"sam": 7, "lee": 9}\nages["sam"]' },
+      'variable': { prose: 'Variables need no declaration keyword; a name is created the first time you assign to it',
+        code: 'age = 7' }
+    },
+    javascript: {
+      'for loop': { prose: 'A for loop runs its block once per item; for...of walks the values of an iterable directly',
+        code: 'for (const letter of "cat") {\n  console.log(letter);\n}' },
+      'function': { prose: 'A function is declared with the function keyword, parameters in parentheses, and return sends a value back',
+        code: 'function square(n) {\n  return n * n;\n}' }
+    }
+  };
+  function codeAnswer(prompt, got) {
+    var lc = String(prompt || '').toLowerCase();
+    var lang = /\bpython\b/.test(lc) ? 'python'
+      : /\b(javascript|js|node)\b/.test(lc) ? 'javascript' : null;
+    var construct = /\bfor\s+loop\b/.test(lc) ? 'for loop'
+      : /\bwhile\s+loop\b/.test(lc) ? 'while loop'
+      : /\bfunction\b/.test(lc) ? 'function'
+      : /\bif\b.*\b(else|statement|condition)\b|\bif\s*\/\s*else\b/.test(lc) ? 'if'
+      : /\bdict(ionary)?\b/.test(lc) ? 'dict'
+      : /\blist\b/.test(lc) ? 'list'
+      : /\bvariable\b/.test(lc) ? 'variable' : null;
+    var isCode = lang || construct ||
+      /\b(code|coding|programming|syntax|compile|debug)\b/.test(lc);
+    if (!isCode || !construct) return null;
+    lang = lang || 'python';
+    // Retrieve the matching numbered section from coderef samples
+    // in the shipped library index (code tree), if present.
+    var prose = null, code = null, fromSample = false;
+    if (libraryIndex && libraryIndex.samples) {
+      libraryIndex.samples.forEach(function (sm) {
+        if (prose || String(sm.topic || '').toLowerCase() !== lang) return;
+        String(sm.text || '').split(/\n(?=\d+\.\s)/).forEach(function (sec) {
+          if (prose) return;
+          var head = sec.split('\n').slice(0, 3).join(' ').toLowerCase();
+          var want = construct === 'if' ? /if\/else|if statement/
+            : new RegExp(construct.replace(' ', '\\s+'));
+          if (!want.test(head)) return;
+          var proseLines = [], codeLines = [];
+          sec.split('\n').forEach(function (line) {
+            if (/^ {3,}\S/.test(line) &&
+                /^(for|while|if|elif|else|def|return|print|class|import|from)\b/.test(line.trim()) ||
+                /^ {3,}[A-Za-z_][\w.\[\]]*\s*(=|\+=|\()/.test(line)) {
+              codeLines.push(line.replace(/^ {3}/, ''));
+            } else if (line.trim()) {
+              proseLines.push(line.trim());
+            }
+          });
+          var p = proseLines.join(' ').replace(/^\d+\.\s*/, '')
+            .replace(/\s+/g, ' ').replace(/[,;:]\s*$/, '').trim();
+          if (p && codeLines.length) {
+            prose = p; code = codeLines.join('\n'); fromSample = true;
+          }
+        });
+      });
+    }
+    if (!prose) {
+      var ex = (CODE_EXAMPLES[lang] || {})[construct] ||
+        CODE_EXAMPLES.python[construct];
+      if (!ex) return null;
+      prose = ex.prose; code = ex.code;
+    }
+    var langName = lang === 'javascript' ? 'JavaScript' : 'Python';
+    var intro = 'In ' + langName + ', ' +
+      prose.charAt(0).toLowerCase() + prose.slice(1) +
+      (/[.!?]$/.test(prose) ? '' : '.');
+    var closing = construct === 'for loop'
+      ? 'Each pass binds the next item to the loop variable, so the indented lines run once per item. Want one that counts with range() instead?'
+      : 'The indentation is what marks the block that belongs to it. Want me to adapt it to your own example?';
+    return { text: intro + '\n\n```' + lang + '\n' + code + '\n```\n\n' + closing,
+             material: got, meta: { code: true, lang: lang,
+               construct: construct, fromSample: fromSample } };
+  }
+
   /* Compose FROM retrieved material. Returns null when material is
    * too thin, so callers fall back to existing compose paths. */
   function compose(prompt, intent, research, seedHint) {
@@ -350,18 +455,20 @@
       if (pack) {
         var obj = pickVariant(pack.objects, seed);
         var fact = pickVariant(pack.facts, seed + 1);
+        var named = pack.hero.match(/named ([A-Z][a-z]+)/);
+        var heroShort = named ? named[1] : 'she';
         var story = [
           'Once upon a time, in ' + pack.setting + ', there lived ' +
             pack.hero + '.',
-          'Every evening ' + pack.hero.split(' ').slice(-1)[0] +
+          'Every evening ' + heroShort +
             ' carried ' + obj + ' from door to door, thinking about ' +
             pack.motif + '.',
-          fact,
+          'Everyone there knew the old truth of the place. ' + fact,
           'One night the wind asked, \u201cWhy do you keep giving it ' +
             'away? You will have none left for yourself.\u201d',
           '\u201cThat is the secret,\u201d came the answer. \u201c' +
-            pack.motif.charAt(0).toUpperCase() + pack.motif.slice(1) +
-            ' — what is shared is never truly spent.\u201d',
+            'Think of ' + pack.motif +
+            ': what is shared is never truly spent.\u201d',
           intent.bedtime
             ? 'So the valley settled, and everyone drifted off to ' +
               'sleep. The end.'
@@ -392,6 +499,8 @@
 
     if (intent.kind === 'definition' || intent.kind === 'factual' ||
         intent.kind === 'conversation') {
+      var code = codeAnswer(prompt, got);
+      if (code) return code;
       if (!got.items.length) return null;
       // Wrong-sense guard: sky-blue must carry Rayleigh/scatter.
       var chosen = pack
@@ -404,11 +513,23 @@
           return /rayleigh|scatter/i.test(i.text);
         }).concat(chosen).slice(0, 2);
       }
-      var seenT = {}, out = [];
+      var seenT = {}, out = [], total = 0;
       chosen.forEach(function (i) {
-        if (seenT[i.text]) return; seenT[i.text] = 1; out.push(i.text);
+        var t = cleanSentence(i.text);
+        // Whole sentences only, capped by length: synthesis, never
+        // a truncated recital ending mid-thought.
+        if (!t || seenT[t] || !/[.!?]$/.test(t)) return;
+        if (out.length >= 2 && total + t.length > 430) return;
+        if (out.length >= 3) return;
+        seenT[t] = 1; out.push(t); total += t.length;
       });
-      return { text: out.join(' '), material: got };
+      if (!out.length) return null;
+      var text = out.join(' ');
+      var fromWeb = chosen.some(function (i) { return i.source === 'web'; });
+      if (fromWeb && !pack) {
+        text += ' That is the short of it — want the story version, or shall we dig deeper?';
+      }
+      return { text: text, material: got };
     }
     return null;
   }
@@ -571,7 +692,7 @@
     BOOK_TOPICS: BOOK_TOPICS, CODE_TOPICS: CODE_TOPICS,
     setLibraryIndex: setLibraryIndex,
     getLibraryIndex: getLibraryIndex, syncLibrary: syncLibrary,
-    condenseNew: condenseNew };
+    condenseNew: condenseNew, codeAnswer: codeAnswer };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }
