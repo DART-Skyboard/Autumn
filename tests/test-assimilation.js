@@ -72,6 +72,17 @@ ok('grammar preserves recap');
 const poem2=c.composeErgoReply({prompt:"Write me a poem",research:[{type:'native',payload:{hits:[{why:'word "poem"',value:{}}]}}]});
 assert(!/native index/i.test(poem2),poem2);ok('poem: no native-index meta leak');
 
+
+// Singular research query + band variant + pronoun trait sentence.
+assert.strictEqual(c.researchQuery('Tell me about novels'),'novel');
+assert.strictEqual(c.researchQuery('Tell me about microphones'),'microphone');
+assert.strictEqual(c.researchQuery('Tell me about axolotls'),'axolotl');
+ok('research query singularizes topic');
+const mic2=c.composeErgoReply({prompt:'Tell me about microphones',research:[{type:'web',payload:{extract:'The Microphones were an American indie folk, indie rock, and experimental project from Olympia, Washington.'}}]});
+assert(!/indie|Olympia/i.test(mic2),mic2);ok('microphones: band variant rejected');
+const axo3=c.composeErgoReply({prompt:'Tell me about axolotls',research:[{type:'web',payload:{extract:'The axolotl is a species of mole salamander. Axolotls originally inhabited lakes and wetlands in the Valley of Mexico, including Lake Xochimilco. These lakes were drained by Spanish settlers. They are unusual among amphibians in that they reach adulthood without undergoing metamorphosis, keeping their external gills.'}}]});
+assert(/metamorphosis|gills/i.test(axo3),axo3);ok('axolotls pronoun trait included: '+axo3);
+
 // dynamic sync: shipped index + condense new refs
 let condensed=0;global.Shell64Learn={learnSource:()=>{condensed++;return{added:1}}};
 global.AutumnJournal={observe:()=>{}};

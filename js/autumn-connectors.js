@@ -992,6 +992,15 @@
       .replace(/^\s*(please\s+)?(what|why|how|when|where|who|which|can|could|do|does|is|are|explain|describe|tell me about|tell me)\b/i, '')
       .replace(/\b(use|using)\s+(the\s+)?(hugging ?face\s+)?(connector|ergo)\b/gi, '')
       .replace(/[?!.]+$/g, '').trim();
+    // Singular topic searches find the thing itself; plural
+    // searches find namesakes ("novels" -> a novel series,
+    // "microphones" -> the band, "axolotls" -> list articles).
+    if (/^[a-z][a-z -]*$/i.test(q) && q.split(/\s+/).length <= 3) {
+      q = q.replace(/\b([a-z]{3,}?)s\b$/i, function (m, stem) {
+        return /^(physics|mathematics|news|series|species)$/i
+          .test(m) ? m : stem;
+      }).replace(/ies$/i, 'y');
+    }
     return q || String(prompt || '').trim();
   }
   function correctionNoteWorthShowing(ctx) {

@@ -68,7 +68,7 @@
     var wantsNamesake = (keys || []).some(function (k) {
       return /^(band|music|musician|film|movie|album|song|singer|rapper|actor|actress)$/.test(k);
     });
-    if (!wantsNamesake && /\b(is|was) an? (american |british |english |indie |rock |pop )*(band|musical project|duo|trio|quartet)\b|\bmusical project of\b|\bformed in (19|20)\d\d\b.*\b(band|project)\b|\b(is|was) an? .*\b(film|movie)\b.*\b(directed|starring)\b/i.test(s)) return false;
+    if (!wantsNamesake && /\b(is|was|were|are) an? (american |british |english |indie |rock |pop |folk |experimental |alternative )*(band|musical project|duo|trio|quartet|project)\b|\bmusical project of\b|\b(indie folk|indie rock|experimental project)\b|\bformed in (19|20)\d\d\b.*\b(band|project)\b|\b(is|was) an? .*\b(film|movie)\b.*\b(directed|starring)\b/i.test(s)) return false;
     // Identification-difficulty recital never leads (or joins) a
     // factual synthesis: "may be difficult to distinguish from..."
     if (/\b(difficult|hard|easy) to (distinguish|tell apart|identify)\b|\bdistinguish(ed)? from\b|\bconfused with\b|\blooks? (very )?similar to\b/i.test(s)) return false;
@@ -78,7 +78,15 @@
     if (/\b(and|or|but|the|a|an|of|to|in|with|for|that|which)\s*[.!?]?$/i.test(s)) return false;
     if (/\b(also known as|commonly known as)\b/i.test(s) && s.length > 200) return false;
     var lc = s.toLowerCase();
-    return keys.some(function (k) { return lc.indexOf(k) !== -1; });
+    if (keys.some(function (k) { return lc.indexOf(k) !== -1; })) {
+      return true;
+    }
+    // Trait sentences often use pronouns ("They reach adulthood
+    // without metamorphosis", "It can regenerate..."): they are
+    // the trait material a factual synthesis needs, even though
+    // the topic word itself is absent.
+    return /\b(gills?|regenerat\w+|metamorphosis|neoten\w+|paedomorph\w+|larval|amphibian)\b/i.test(s) &&
+      /^(they|it|this|these|the species)\b/i.test(s);
   }
   /* Factual synthesis ordering: definition sentence first
    * ("X is/are ..."), then habitat/range, then traits/other.
