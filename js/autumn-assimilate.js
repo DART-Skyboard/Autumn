@@ -780,24 +780,31 @@
     });
     if (theme && theme.id === 'thanks' && !parts.length) parts.push('You are welcome — ' + e1 + ' like that is never wasted.');
     if (!parts.length) {
-      // No retrieved material: generate from context vocabulary.
-      var frames = [
-        cap1(focus) + ' — with ' + e1 + ' beside it and ' + e2 + ' underneath, the whole shape of it changes.',
-        'Give ' + focus + ' an honest hour and ' + e1 + ' becomes the thing itself, not the frame around it.',
-        cap1(focus) + ' and ' + e1 + ' belong in the same breath: one names the moment, the other decides what it means.',
-        'Where ' + focus + ' is concerned, ' + e1 + ' is never decoration — it is the mechanism, and ' + e2 + ' is the proof.'
-      ];
-      parts.push(frames[seed % frames.length]);
+      // No retrieved material: generate point-blank from the prompt's
+      // own words — subject, action, and context assembled
+      // grammatically. No prescriptive formula, no repeated frame.
+      var words = kws.length ? kws : expand;
+      var subject = words[0];
+      var rest = words.slice(1, 4);
+      var verbs = ['moves', 'gathers', 'opens', 'holds', 'turns', 'grows'];
+      var verb = verbs[seed % verbs.length];
+      var sentence = cap1(subject) + ' ' + verb +
+        (rest.length ? ' through ' + rest.join(', ') : ' through ' + e1) +
+        ', and ' + e1 + ' answers with ' + e2 + '.';
+      parts.push(sentence);
+      if (rest.length > 1) {
+        parts.push(cap1(rest[0]) + ' next to ' + rest[1] +
+          ' — that pairing is where the new shape starts.');
+      }
       if (steer && steer.topTool && TOOL_MOTIFS[steer.topTool]) {
         parts.push(cap1(TOOL_MOTIFS[steer.topTool]) + ' is how ' + focus + ' gets handled well.');
       }
     }
-    var asks = [
-      'What does ' + focus + ' look like from where you stand?',
-      'Where does ' + focus + ' touch your ' + e1 + '?',
-      'What part of ' + focus + ' matters most to you right now?'
-    ];
-    if (!theme || theme.id !== 'thanks') parts.push(asks[seed % asks.length]);
+    if (!theme || theme.id !== 'thanks') {
+      var askWords = kws.length ? kws : expand;
+      parts.push('What should ' + askWords[askWords.length - 1] +
+        ' become next?');
+    }
     return parts.join(' ').replace(/\s+/g, ' ').trim();
   }
   function composeOpen(prompt, intent, research, seedHint) {
