@@ -151,18 +151,19 @@ function freshConnectors(opts) {
   // 5. Chat routing gates: disconnected / non-admin / toggle off.
   {
     const { conn } = freshConnectors();
-    let r = await conn.handleChatPrompt('What is the sky?');
-    assert.strictEqual(r.routed, false);
+    let r = await conn.handleChatPrompt('Hello Autumn, how are you?');
+    assert.strictEqual(r.routed, true); // guest conversation, no Ergo needed
     await conn.connectErgo();
-    r = await conn.handleChatPrompt('What is the sky?'); // guest, not admin
-    assert.strictEqual(r.routed, false);
+    r = await conn.handleChatPrompt('Tell me a bedtime story'); // guest
+    assert.strictEqual(r.routed, true);
+    assert(/Once upon a time/.test(r.text));
     global._ghAuth = { username: 'dartsolarpunk', loggedIn: true };
     assert.strictEqual(conn.shouldRouteChat('hello'), true);
     conn.setErgoChatEnabled(false);
     assert.strictEqual(conn.shouldRouteChat('hello'), false);
     conn.setErgoChatEnabled(true);
     assert.strictEqual(conn.shouldRouteChat('hello'), true);
-    ok('chat routing gates: connected + admin + toggle');
+    ok('chat routing: guest + signed-in + toggle');
   }
 
   // 6. Chat prompt end-to-end (stubbed Ergo): operate + learn + label.

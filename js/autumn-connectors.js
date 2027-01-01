@@ -781,8 +781,19 @@
     return correctionNotesEnabled();
   }
   function shouldRouteChat(text) {
-    return !!(text && String(text).trim() && ergoStatus().connected &&
-      ergoChatEnabled() && isAdmin());
+    // Great grammatical conversation for everyone: guest, signed-in,
+    // or admin. Ergo lookup joins only when connected (public
+    // bucket); native/journal/grammar material always applies.
+    // Model-file handling (build/inspect/assemble) stays admin-only.
+    if (!text || !String(text).trim() || !ergoChatEnabled()) {
+      return false;
+    }
+    var t = String(text).trim();
+    if (/^(grammar|shell64|latex|solve|connect|disconnect|debug|journal|native|ergo)\b/i.test(t)) {
+      return false;
+    }
+    if (/\d/.test(t) && /[+\-*\/^=()]/.test(t)) return false;
+    return true;
   }
   function toolShellSummary(allocation) {
     var seen = {}, out = [];
@@ -1129,9 +1140,10 @@
   function researchAll(allocation, bounds, options) {
     options = options || {};
     var jobs = [];
-    jobs.push(converseErgo(allocation, bounds).then(function (r) {
+    if (ergoStatus().connected) jobs.push(
+      converseErgo(allocation, bounds).then(function (r) {
       return (r && r.ok) ? { type: 'ergo', payload: r } : null;
-    }, function () { return null; }));
+      }, function () { return null; }));
     var learn = global && global.Shell64Learn;
     if (options.native !== false && learn &&
         typeof learn.queryNative === 'function') {
@@ -1194,9 +1206,10 @@
     // No learning module: allocate + lookup + compose directly.
     var grammar = global && global.AutumnGrammarReference;
     if (!grammar || typeof grammar.allocate !== 'function') {
-      return Promise.resolve({ ok: false, routed: true,
-        action: 'connector.ergo.chat', error: 'grammar-unavailable',
-        message: 'AutumnGrammarReference is not loaded.' });
+      // Conversation never degrades: compose from intent alone.
+      return Promise.resolve({ ok: true, routed: true, source: source,
+        action: 'connector.ergo.chat', sources: [],
+        text: composeErgoReply({ prompt: text, research: [] }) });
     }
     var correction = typeof grammar.correct === 'function'
       ? grammar.correct(String(text)) : null;
@@ -2311,7 +2324,7 @@
     if (delivery.resumeText) {
       var resume = delivery.resumeText; delivery.resumeText = '';
       var bridged = 'As I was saying — ' + resume;
-      pushChat('autumn', bridged, 'ERGO SHELL64');
+      pushChat('autumn', bridged, 'AUTUMN');
       delivery.phase = 'speaking'; delivery.route = 'ergo';
       speakReply(bridged, finishDelivery);
       return;
@@ -2338,7 +2351,7 @@
       pushChat('user', text);
       pushChat('autumn',
         '◈ Noted — I’ll fold that into this and pick it up right ' +
-        'after I finish.', 'ERGO SHELL64');
+        'after I finish.', 'AUTUMN');
       return decision;
     }
     // Immediate: preserve unsaid remainder (or pending reply),
@@ -2438,7 +2451,7 @@
     if (scroll) {
       typing = el('div', 'typing');
       typing.id = 'ergo-typing';
-      typing.textContent = '◈ Ergo shell64 lookup…';
+      typing.textContent = 'Autumn is thinking…';
       scroll.appendChild(typing);
       scroll.scrollTop = scroll.scrollHeight;
     }
@@ -2455,7 +2468,7 @@
         }
         return;
       }
-      pushChat('autumn', reply, 'ERGO SHELL64');
+      pushChat('autumn', reply, 'AUTUMN');
       delivery.replyText = reply;
       delivery.phase = 'speaking';
       var spoken = speakReply(reply, function () {
@@ -2466,7 +2479,7 @@
       if (typing) typing.remove();
       if (gen !== deliveryGen) return;
       pushChat('autumn', 'Ergo lookup failed: ' +
-        String((err && err.message) || err), 'ERGO SHELL64');
+        String((err && err.message) || err), 'AUTUMN');
       finishDelivery();
     });
   }

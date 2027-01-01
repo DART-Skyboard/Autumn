@@ -138,8 +138,9 @@ const tick = () => new Promise(r => setTimeout(r, 30));
   global._ghAuth = { username: 'someoneelse', loggedIn: true };
   input.value = 'what is photosynthesis';
   global.handleSend();
-  assert.strictEqual(originalSends, 2, 'non-admin uses normal path');
-  ok('attachments and non-admin fall through untouched');
+  assert.strictEqual(originalSends, 1,
+    'non-admin converses through same socket');
+  ok('attachments fall through; guest/signed-in converse');
 
   // 6. operate() default research breadth + sources (no chat layer).
   global._ghAuth = { username: 'dartsolarpunk', loggedIn: true };
