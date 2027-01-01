@@ -3326,7 +3326,7 @@ header {
     </a>
     <!-- GitHub user / login -->
     <button id="hdr-gh-login" onclick="(localStorage.getItem('_gh_session')?window._ghReLogin():window._ghShowLogin())" title="Login with GitHub" style="display:none">⬡ LOGIN</button>
-    <a class="gh-user-btn" id="hdr-gh-user" href="#" onclick="window._ghShowUserMenu(event)" style="display:none" title="GitHub account">
+    <a class="gh-user-btn" id="hdr-gh-user" href="#" onclick="window._ghShowUserMenu(event)" style="display:none" title="GitHub account" aria-haspopup="menu" aria-expanded="false">
       <img src="" alt="" class="gh-user-avatar" id="hdr-gh-avatar">
       <span id="hdr-gh-name">USER</span>
     </a>
@@ -24087,50 +24087,114 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
     }
   };
     window._ghShowUserMenu = function(e) {
-    e.preventDefault();
-    var menu = document.getElementById('gh-user-menu');
-    if (!menu) {
-      menu = document.createElement('div');
-      menu.id = 'gh-user-menu';
-      menu.style.cssText = 'position:fixed;top:58px;right:60px;z-index:9900;background:rgba(4,12,22,.97);border:1px solid rgba(0,229,255,.2);border-radius:8px;padding:8px 0;font-family:var(--font-d);font-size:.45rem;letter-spacing:1px;min-width:160px';
-      // ── Build saved-accounts quick-switch list (ALL users) ──
-      var _vault = {};
-      try { _vault = JSON.parse(localStorage.getItem('_gh_sessions_vault') || '{}'); } catch(e){}
-      var _curUser = window._ghAuth.username || '';
-      var _otherAccounts = Object.values(_vault)
-        .filter(function(a){ return a.username !== _curUser; })
-        .sort(function(a,b){ return (b.saved||0)-(a.saved||0); });
-      var _savedHTML = '';
-      if (_otherAccounts.length > 0) {
-        _savedHTML = '<hr style="border:none;border-top:1px solid rgba(0,229,255,.08);margin:4px 0">'
-          + '<div style="padding:5px 14px;color:rgba(0,229,255,.3);font-size:.35rem;letter-spacing:2px">SAVED ACCOUNTS</div>';
-        _otherAccounts.forEach(function(a) {
-          var av = a.avatar_url
-            ? '<img src="'+a.avatar_url+'" style="width:18px;height:18px;border-radius:50%;flex-shrink:0;border:1px solid rgba(0,229,255,.15)" onerror="this.style.display=\'none\'">'
-            : '<span style="width:18px;height:18px;border-radius:50%;background:rgba(0,229,255,.12);display:inline-flex;align-items:center;justify-content:center;font-size:8px;flex-shrink:0">'+((a.username||'?')[0]).toUpperCase()+'</span>';
-          _savedHTML += '<div onclick="window._ghVaultLogin(\''+a.username+'\')" style="padding:7px 14px;cursor:pointer;display:flex;align-items:center;gap:7px;color:rgba(224,244,255,.65);font-size:.42rem" onmouseenter="this.style.background=\'rgba(0,229,255,.06)\'" onmouseleave="this.style.background=\'\'">'
-            + av + a.username + '</div>';
-        });
+    if (e) e.preventDefault();
+    var existing = document.getElementById('gh-user-menu');
+    if (existing) { existing.remove(); return; }
+    var _curUser = (window._ghAuth && window._ghAuth.username) || '';
+    if (!_curUser) { // guest: profile menu is signed-in only; offer login
+      if (typeof window._ghShowLogin === 'function') window._ghShowLogin();
+      return;
+    }
+    var _isAdmin = (_curUser === 'dartsolarpunk');
+    var _esc = function(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+    var menu = document.createElement('div');
+    menu.id = 'gh-user-menu';
+    menu.className = 'gh-profile-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Profile menu');
+    // Coral-glass surface: theme vars when a profile theme is applied,
+    // teal→coral gradient fallback for guests/default, dark scrim layer
+    // underneath the glass so text stays readable over bright scenes.
+    menu.style.cssText = 'position:fixed;z-index:9900;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-y:auto;'
+      + 'background:linear-gradient(rgba(6,24,36,.58),rgba(6,24,36,.58)),var(--aut-ui-surface-fill,linear-gradient(160deg,rgba(0,255,204,.18),rgba(10,60,80,.48) 55%,rgba(255,140,60,.20)));'
+      + 'backdrop-filter:blur(var(--aut-ui-blur,18px)) saturate(1.25);-webkit-backdrop-filter:blur(var(--aut-ui-blur,18px)) saturate(1.25);'
+      + 'color:var(--aut-ui-ink,var(--text,#eaf7ff));border:1px solid var(--aut-ui-border-soft,var(--border,rgba(0,255,204,.28)));'
+      + 'border-radius:16px;padding:10px 0;box-shadow:0 22px 60px rgba(0,0,0,.45),0 0 28px var(--aut-ui-glow-b,rgba(0,255,204,.12));'
+      + 'font-family:var(--font-d);font-size:13px;letter-spacing:.8px';
+    var _hr = '<hr style="border:none;border-top:1px solid var(--aut-ui-border-soft,rgba(0,255,204,.16));margin:6px 0">';
+    var _item = 'display:flex;align-items:center;gap:9px;padding:12px 18px;min-height:44px;box-sizing:border-box;cursor:pointer;font-size:13px;line-height:1.35;';
+    var _hov = ' onmouseenter="this.style.background=\'rgba(0,255,204,.12)\'" onmouseleave="this.style.background=\'\'"';
+    // ── Build saved-accounts quick-switch list (ALL users) ──
+    var _vault = {};
+    try { _vault = JSON.parse(localStorage.getItem('_gh_sessions_vault') || '{}'); } catch(err){}
+    var _otherAccounts = Object.values(_vault)
+      .filter(function(a){ return a && a.username && a.username !== _curUser; })
+      .sort(function(a,b){ return (b.saved||0)-(a.saved||0); });
+    var _savedHTML = '';
+    if (_otherAccounts.length > 0) {
+      _savedHTML = _hr
+        + '<div style="padding:6px 18px;color:rgba(224,244,255,.55);font-size:10px;letter-spacing:2px">SAVED ACCOUNTS</div>';
+      _otherAccounts.forEach(function(a) {
+        var av = a.avatar_url
+          ? '<img src="'+_esc(a.avatar_url)+'" alt="" style="width:24px;height:24px;border-radius:50%;flex-shrink:0;border:1px solid rgba(0,255,204,.3)" onerror="this.style.display=\'none\'">'
+          : '<span style="width:24px;height:24px;border-radius:50%;background:rgba(0,255,204,.16);display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0">'+_esc((a.username||'?')[0].toUpperCase())+'</span>';
+        _savedHTML += '<div role="menuitem" onclick="window._ghVaultLogin(\''+_esc(a.username)+'\')" style="'+_item+'"'+_hov+'>'
+          + av + _esc(a.username) + '</div>';
+      });
+    }
+    menu.innerHTML = '<div style="padding:10px 18px 8px"><div style="color:rgba(224,244,255,.6);font-size:10px;letter-spacing:2px">LOGGED IN AS</div>'
+      + '<div style="color:var(--aut-ui-ink,#ffffff);font-size:16px;font-weight:700;letter-spacing:.4px;margin-top:3px;word-break:break-all">' + _esc(_curUser) + '</div>'
+      + (_isAdmin ? '<div style="font-size:11px;letter-spacing:1.2px;color:rgba(255,190,110,.95);margin-top:3px">Admin · Author: L.E.A.T.R.</div>' : '')
+      + '</div>'
+      + _hr
+      + '<div id="gh-save-mem-btn" role="menuitem" style="'+_item+'"'+_hov+' onclick="window._ghAutosaveNow()">⬡ SAVE MEMORY NOW</div>'
+      + _hr
+      + '<div role="menuitem" style="'+_item+'"'+_hov+' onclick="window._ghShowDataSharing()">◈ USER DATA SHARING</div>'
+      + '<a role="menuitem" href="https://leatr.xyz/autumn-privacy.html" target="_blank" rel="noopener" style="'+_item+'color:inherit;text-decoration:none"'+_hov+'>⬡ PRIVACY POLICY ↗</a>'
+      + (_isAdmin ? _hr
+        + '<div role="menuitem" style="'+_item+'color:rgba(255,190,110,.95)"'+_hov+' onclick="window._autToggleAdminFlag()">'+(window._autAdminEnabled&&window._autAdminEnabled()?'⚙ DISABLE ADMIN':'⚙ ENABLE ADMIN')+'</div>'
+        + '<div role="menuitem" style="'+_item+'"'+_hov+' onclick="window._sysBrdOpenAdmin()">⚡ SYSTEM MESSAGE</div>' : '')
+      + _hr
+      + '<div role="menuitem" style="'+_item+'"'+_hov+' onclick="window._openFeedback()">◈ SUBMIT FEEDBACK</div>'
+      + (_isAdmin ? _hr
+        + '<div role="menuitem" onclick="window._openColfurmine()" style="'+_item+'background:rgba(255,179,71,.08)" onmouseenter="this.style.background=\'rgba(255,179,71,.18)\'" onmouseleave="this.style.background=\'rgba(255,179,71,.08)\'"><span style="font-size:16px;line-height:1">🔥</span><span style="flex:1"><span style="letter-spacing:1.5px;color:rgba(255,190,110,.95)">COLFURMINE</span><br><span style="font-size:11px;color:rgba(255,205,140,.75);letter-spacing:.5px">reflex lab · in-app</span></span></div>' : '')
+      + _savedHTML
+      + _hr
+      + '<div role="menuitem" style="'+_item+'color:rgba(196,181,253,.95)"'+_hov+' onclick="window._ghShowVaultPicker()">⇄ SWITCH ACCOUNT</div>'
+      + '<div role="menuitem" style="'+_item+'color:rgba(255,150,150,.95)"'+_hov+' onclick="window._ghLogout();var m=document.getElementById(\'gh-user-menu\');if(m)m.remove()">✕ LOGOUT</div>';
+    document.body.appendChild(menu);
+    // Anchor to the profile control that opened it (bottom of the left
+    // menu on desktop, header on mobile): open beside/above it, clamped
+    // to the viewport, instead of fixed at the far top-right.
+    var _btn = document.getElementById('hdr-gh-user');
+    var _place = function(){
+      var vw = window.innerWidth, vh = window.innerHeight;
+      var w = menu.offsetWidth, h = menu.offsetHeight;
+      var left = vw - w - 12, top = 58;
+      if (_btn) {
+        var r = _btn.getBoundingClientRect();
+        if (r.width || r.height) {
+          left = r.left;
+          top = (r.bottom + 8 + h <= vh - 12) ? r.bottom + 8 : r.top - h - 8;
+          if (left + w > vw - 12) left = r.right - w;
+        }
       }
-      menu.innerHTML = '<div style="padding:8px 14px;color:rgba(0,229,255,.4)">LOGGED IN AS<br><span style="color:var(--cyan)">' + _curUser + '</span><br><span style="font-size:.3rem;letter-spacing:1.5px;color:rgba(167,139,250,.45)">Author: L.E.A.T.R.</span></div>'
-        + '<hr style="border:none;border-top:1px solid rgba(0,229,255,.1);margin:4px 0">'
-        + '<div id="gh-save-mem-btn" style="padding:8px 14px;cursor:pointer;font-family:var(--font-d);font-size:.45rem;letter-spacing:1px;" onclick="window._ghAutosaveNow()">⬡ SAVE MEMORY NOW</div>'
-        + '<hr style="border:none;border-top:1px solid rgba(0,229,255,.1);margin:4px 0">'
-        + '<div style="padding:8px 14px;cursor:pointer;font-size:.42rem;" onclick="window._ghShowDataSharing()">◈ USER DATA SHARING</div>'
-        + '<a href="https://leatr.xyz/autumn-privacy.html" target="_blank" style="display:block;padding:8px 14px;color:rgba(224,244,255,.4);font-size:.42rem;text-decoration:none;">⬡ PRIVACY POLICY ↗</a>'
-        + '<hr style="border:none;border-top:1px solid rgba(0,229,255,.1);margin:4px 0">'
-        + (_curUser === 'dartsolarpunk' ? '<div style="padding:8px 14px;cursor:pointer;color:rgba(255,179,71,.8);font-family:var(--font-d);font-size:.42rem;letter-spacing:1px" onclick="window._autToggleAdminFlag()">'+(window._autAdminEnabled&&window._autAdminEnabled()?'⚙ DISABLE ADMIN':'⚙ ENABLE ADMIN')+'</div><div style="padding:8px 14px;cursor:pointer;color:rgba(0,229,255,.8);font-family:var(--font-d);font-size:.42rem;letter-spacing:1px" onclick="window._sysBrdOpenAdmin()">⚡ SYSTEM MESSAGE</div><hr style="border:none;border-top:1px solid rgba(0,229,255,.1);margin:4px 0">' : '')
-        + '<div style="padding:8px 14px;cursor:pointer;font-size:.42rem;color:rgba(0,229,255,.7)" onclick="window._openFeedback()">◈ SUBMIT FEEDBACK</div>'
-        + (_curUser === 'dartsolarpunk' ? '<hr style="border:none;border-top:1px solid rgba(0,229,255,.1);margin:4px 0"><div role="button" onclick="window._openColfurmine()" style="display:flex;align-items:center;gap:9px;padding:9px 14px;cursor:pointer;background:rgba(255,179,71,.04);transition:background .15s" onmouseenter="this.style.background=\'rgba(255,179,71,.12)\'" onmouseleave="this.style.background=\'rgba(255,179,71,.04)\'"><span style="font-size:13px;line-height:1">🔥</span><div style="flex:1"><div style="font-family:var(--font-d);font-size:.42rem;letter-spacing:1.5px;color:rgba(255,179,71,.9)">COLFURMINE</div><div style="font-size:.33rem;color:rgba(255,179,71,.45);margin-top:1px;letter-spacing:.5px">reflex lab · in-app</div></div></div><hr style="border:none;border-top:1px solid rgba(0,229,255,.1);margin:4px 0">' : '')
-        + _savedHTML
-        + '<hr style="border:none;border-top:1px solid rgba(0,229,255,.1);margin:4px 0">'
-        + '<div style="padding:8px 14px;cursor:pointer;color:rgba(167,139,250,.7);font-size:.42rem" onmouseenter="this.style.color=\'#a78bfa\'" onmouseleave="this.style.color=\'rgba(167,139,250,.7)\'" onclick="window._ghShowVaultPicker()">⇄ SWITCH ACCOUNT</div>'
-        + '<div style="padding:8px 14px;cursor:pointer;color:rgba(255,100,100,.6)" onmouseenter="this.style.color=\'#ff4466\'" onmouseleave="this.style.color=\'rgba(255,100,100,.6)\'" onclick="window._ghLogout();document.getElementById(\'gh-user-menu\').remove()">✕ LOGOUT</div>';
-      document.body.appendChild(menu);
-      setTimeout(function() { document.addEventListener('click', function rm(){menu.remove();document.removeEventListener('click',rm);}); }, 50);
-    } else { menu.remove(); }
+      menu.style.left = Math.max(12, Math.min(left, vw - w - 12)) + 'px';
+      menu.style.top = Math.max(12, Math.min(top, vh - h - 12)) + 'px';
+      menu.style.right = 'auto';
+    };
+    _place();
+    if (_btn) _btn.setAttribute('aria-expanded', 'true');
+    var _close = function(){
+      menu.remove();
+      if (_btn) _btn.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', _outside, true);
+      document.removeEventListener('keydown', _key, true);
+      window.removeEventListener('resize', _close);
+    };
+    var _outside = function(ev){
+      if (!document.body.contains(menu)) { _close(); return; }
+      if (menu.contains(ev.target)) return;
+      if (_btn && _btn.contains(ev.target)) return; // toggle handled by button
+      _close();
+    };
+    var _key = function(ev){ if (ev.key === 'Escape') _close(); };
+    setTimeout(function(){
+      document.addEventListener('click', _outside, true);
+      document.addEventListener('keydown', _key, true);
+      window.addEventListener('resize', _close);
+    }, 50);
   };
-
 
   // ══════════════════════════════════════════════════════════════════
   // COLFURMINE — dartsolarpunk-only in-app overlay (vendored SPA)
