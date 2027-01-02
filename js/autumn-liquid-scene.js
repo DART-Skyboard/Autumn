@@ -36,8 +36,8 @@
     ' col=col*(2.51*col+0.03)/(col*(2.43*col+0.59)+0.14);'
     ,' float lum=dot(col,vec3(0.299,0.587,0.114));'
     ,' col=clamp(mix(vec3(lum),col,1.35),0.0,0.82);',
-    ' float a=uOpacity*(0.55+fres*0.95+wrap*0.35);',
-    ' gl_FragColor=vec4(col,clamp(a,0.0,0.62)); }'
+    ' float a=uOpacity*(0.80+fres*1.0+wrap*0.40);',
+    ' gl_FragColor=vec4(col,clamp(a,0.0,0.72)); }'
   ].join('\n');
   var VERT = [
     'varying vec3 vN; varying vec3 vWp; varying vec2 vUv;',
@@ -122,7 +122,7 @@
     SHELL_RADII.forEach(function (r, i) {
       var mesh = new THREE.Mesh(
         new THREE.SphereGeometry(r, 48, 32),
-        liquidMat(SHELL_COLORS[i], 0.34 - i * 0.04,
+        liquidMat(SHELL_COLORS[i], 0.46 - i * 0.05,
           SHELL_COLORS[(i + 1) % 3], 0.3 + i * 0.25));
       mesh.name = 'liquid-shell-' + i;
       mesh.renderOrder = 3 - i; // inner first, outer last: correct alpha sort
@@ -294,11 +294,8 @@
     addEventListener('pointerdown', markReady, { once: true, passive: true });
     addEventListener('keydown', markReady, { once: true });
   }
-  if (typeof requestIdleCallback === 'function') {
-    requestIdleCallback(markReady, { timeout: 3000 });
-  } else if (typeof setTimeout === 'function') {
-    setTimeout(markReady, 2500);
-  } else { markReady(); }
+  if (typeof setTimeout === 'function') { setTimeout(markReady, 250); }
+  else { markReady(); }
   global.AutumnLiquidScene = { tick: tick, liquefy: liquefy,
     state: state };
 })(typeof window !== 'undefined' ? window : globalThis);
