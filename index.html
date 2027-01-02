@@ -13702,6 +13702,12 @@ function initBRPN() {
     if (window._reflexMapTick) window._reflexMapTick();
     orbFrame=(orbFrame+1)%1000000;
     const f=orbFrame;
+    // Frame budget throttles MAIN loop too (not just render): low
+    // quality tiers run body+render at 1/2, 1/3 rate. UI never freezes.
+    var _q0=(window.__autumnSceneQuality==null?2:window.__autumnSceneQuality);
+    if(f%(_q0===0?3:(_q0===1?2:1))!==0){ animId=requestAnimationFrame(animate); return; }
+    // Single shared rAF: liquid scene ticks inside main loop.
+    if(window.AutumnLiquidScene){ try{ window.AutumnLiquidScene.tick(performance.now()); }catch(_le){} }
     const isThinking=orbThinking;
     const thinkBoost=isThinking?1.0:0.0;
 
@@ -27025,7 +27031,7 @@ var _origRenderMessages = typeof renderMessages === 'function' ? renderMessages 
 <script src="js/vendor/three-r128-meshopt_decoder.js?v=20270101z"></script>
 <script src="js/shell64-node-module.js?v=20270101z"></script>
 <script src="js/autumn-sdf-orb.js?v=20270101z"></script>
-<script src="js/autumn-liquid-scene.js?v=20270101aa"></script>
+<script src="js/autumn-liquid-scene.js?v=20270102ab"></script>
 <script src="js/reflex-map-module.js?v=20270101z"></script>
 <script src="js/hud-tools-module.js?v=20270101z"></script>
 

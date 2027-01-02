@@ -43,7 +43,7 @@
     'varying vec3 vN; varying vec3 vWp; varying vec2 vUv;',
     'uniform float uTime; uniform float uEnergy;',
     'void main(){ vUv=uv;',
-    ' vec3 p=position + normal*sin(uTime*2.0+position.y*6.0)*0.012*(0.5+uEnergy);',
+    ' vec3 p=position; // fragment-only flow: normals stay smooth/true',
     ' vec4 wp=modelMatrix*vec4(p,1.0); vWp=wp.xyz;',
     ' vN=normalize(mat3(modelMatrix)*normal);',
     ' gl_Position=projectionMatrix*viewMatrix*wp; }'
@@ -52,7 +52,7 @@
   function liquidMat(color, opacity, neighbor, flow) {
     return new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true,
-      depthWrite: false, side: THREE.FrontSide,
+      depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.NormalBlending,
       uniforms: {
         uTime: { value: 0 }, uEnergy: { value: 0.4 },
@@ -75,10 +75,25 @@
 
   // Convert existing scene materials to liquid, preserving colour.
   // Lines become additive flowing energy; meshes liquid metal.
+  var FLAT_RE = /Icosahedron|Tetrahedron|Octahedron|Dodecahedron/;
   function liquefy(root) {
     if (!root || !root.traverse) return;
+    var budget = 900, convertedNow = 0; // hard caps: never sweep unbounded
     root.traverse(function (obj) {
+      if (budget-- <= 0 || convertedNow >= 140) return;
       if (!obj.material || state.converted.has(obj)) return;
+      // Skip flat-normal low-poly geometry: liquid shader on faceted
+      // normals reads as a flat disc. Smooth indexed geometry only.
+      if (obj.isMesh && obj.geometry) {
+        var gt = obj.geometry.type || '';
+        var pos = obj.geometry.attributes && obj.geometry.attributes.position;
+        if (FLAT_RE.test(gt) || (pos && !obj.geometry.index && pos.count < 200)) {
+          state.converted.add(obj); return;
+        }
+        if (obj.geometry.index && obj.geometry.computeVertexNormals) {
+          try { obj.geometry.computeVertexNormals(); } catch (e) {}
+        }
+      }
       if (obj.name === 'sdf-fluid-orb') return;
       var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       var out = mats.map(function (m) {
@@ -96,7 +111,7 @@
         return liquidFor(hex, op);
       });
       obj.material = Array.isArray(obj.material) ? out : out[0];
-      state.converted.add(obj);
+      state.converted.add(obj); convertedNow++;
     });
   }
 
@@ -106,7 +121,7 @@
     // Each buoyancy shell = its own liquid orb layer.
     SHELL_RADII.forEach(function (r, i) {
       var mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(r, 24, 16),
+        new THREE.SphereGeometry(r, 48, 32),
         liquidMat(SHELL_COLORS[i], 0.34 - i * 0.04,
           SHELL_COLORS[(i + 1) % 3], 0.3 + i * 0.25));
       mesh.name = 'liquid-shell-' + i;
@@ -136,7 +151,7 @@
         liquidFor(SHELL_COLORS[c % 3], 0.45));
       group.add(tube);
       state.curves.push(curve);
-      var pulse = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8),
+      var pulse = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12),
         liquidFor(SHELL_COLORS[(c + 1) % 3], 0.8));
       group.add(pulse);
       state.pulses.push({ mesh: pulse, curve: curve,
@@ -158,6 +173,7 @@
   }
 
   function tick(now) {
+    if (!state.ready) return; // deferred past first interaction/idle
     var scene = global._brpnScene;
     if (!scene || typeof THREE === 'undefined') return;
     if (state.scene !== scene) { state.shells = []; state.pulses = [];
@@ -259,24 +275,30 @@
     }
     // Liquefy everything else (tree stems/neurons, cube maze walls
     // + solve path, session orbs, module geometry) — throttled.
-    if (now - (state.liqLast || 0) > 4000) { state.liqLast = now; liquefy(scene); }
+    var childCount = scene.children ? scene.children.length : 0;
+    if (childCount !== state.liqChildCount &&
+        now - (state.liqLast || 0) > 1500) {
+      state.liqLast = now; state.liqChildCount = childCount; liquefy(scene);
+    }
     Object.keys(matCache).forEach(function (k) {
       matCache[k].uniforms.uTime.value = state.t;
       matCache[k].uniforms.uEnergy.value = energy;
     });
   }
 
-  function loop(now) {
-    tick(now || performance.now());
-    requestAnimationFrame(loop);
+  // Single shared rAF: main BRPN animate() calls tick(); no own loop.
+  // Defer init past first interaction (or idle fallback) so scene
+  // build never blocks arrival / first paint / typing.
+  function markReady() { state.ready = true; }
+  if (typeof addEventListener === 'function') {
+    addEventListener('pointerdown', markReady, { once: true, passive: true });
+    addEventListener('keydown', markReady, { once: true });
   }
-  // Defer start past page init so scene build never blocks arrival.
-  function start() { requestAnimationFrame(loop); }
   if (typeof requestIdleCallback === 'function') {
-    requestIdleCallback(start, { timeout: 1500 });
+    requestIdleCallback(markReady, { timeout: 3000 });
   } else if (typeof setTimeout === 'function') {
-    setTimeout(start, 600);
-  } else { start(); }
+    setTimeout(markReady, 2500);
+  } else { markReady(); }
   global.AutumnLiquidScene = { tick: tick, liquefy: liquefy,
     state: state };
 })(typeof window !== 'undefined' ? window : globalThis);
