@@ -1866,7 +1866,7 @@ header{height:52px;flex-shrink:0;padding:0 16px;border-bottom:1px solid var(--bo
 #st-label{color:var(--st-color,#00d4ff);transition:color .3s;line-height:1}
 #main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;position:relative;z-index:1}
 /* BRPN 3D region */
-#brpn-region{height:clamp(320px,52vh,560px);aspect-ratio:1/1;max-height:62vh;margin-left:auto;margin-right:auto;width:min(100%,62vh);flex-shrink:0;position:relative;border-bottom:1px solid var(--border);overflow:hidden;cursor:grab;margin:10px}
+#brpn-region{height:clamp(320px,52vh,560px);aspect-ratio:1/1;max-height:62vh;margin-left:auto;margin-right:auto;width:min(100%,62vh);flex-shrink:0;position:relative;border-bottom:1px solid var(--border);overflow:hidden;cursor:grab;margin:10px auto}
 #brpn-maze-hud{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:15;display:flex;gap:8px;pointer-events:none}
 .bmh-btn{pointer-events:all;background:rgba(255,255,255,.08);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border:1px solid rgba(0,229,255,.55);color:#00e5ff;text-shadow:0 0 5px rgba(0,229,255,.4);
@@ -3045,7 +3045,7 @@ select.ash-ctrl-input{cursor:pointer}
   });
 })();
 </script>
-<link rel="stylesheet" href="css/desktop-layout.css?v=20270101z">
+<link rel="stylesheet" href="css/desktop-layout.css?v=20270102ad">
 <link rel="stylesheet" href="css/autumn-minimal.css?v=20270101z">
 <link rel="stylesheet" href="css/autumn-call.css?v=20270101z">
 <link rel="stylesheet" href="css/autumn-vad.css?v=20270101z">
@@ -13607,6 +13607,12 @@ function initBRPN() {
   if(THREE.ACESFilmicToneMapping!=null){renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.72;}
   renderer.setClearColor(0x000000,0);
   container.appendChild(renderer.domElement);
+  if(window.ResizeObserver && !window._brpnRO){ window._brpnRO=true;
+    new ResizeObserver(function(){ try{ var c=document.getElementById('brpn-canvas');
+      if(!c||!renderer||!camera)return; var rw=c.clientWidth, rh=c.clientHeight;
+      if(rw>10&&rh>10){ camera.aspect=rw/rh; camera.updateProjectionMatrix();
+        renderer.setSize(rw,rh); } }catch(e){} }).observe(container);
+  }
   if(!window._brpnResize){ window._brpnResize=true;
     window.addEventListener('resize',function(){
       try{ var c=document.getElementById('brpn-canvas'); if(!c||!renderer||!camera)return;
